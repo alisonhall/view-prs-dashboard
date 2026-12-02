@@ -71,8 +71,8 @@ export function ReviewResponseCard({ rows, actorsMap = {}, now = Date.now() }: {
         {!summary.hasRequestTimes && (
           <>
             {' '}
-            Response times show as PRs are refreshed (rows keep when each review was asked for from then). To fill them in now, run{' '}
-            <code>npm run backfill:missing -- --review-request-times</code>.
+            Response times show as PRs are refreshed (rows keep when each review was asked for from then). To fill them in now, start
+            Tools › Backfill with &quot;Also fill in review request times&quot;.
           </>
         )}
       </p>

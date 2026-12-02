@@ -56,13 +56,23 @@ describe('BackfillSection', () => {
     await user.click(screen.getByRole('button', { name: 'Start backfill' }));
     await user.click(screen.getByRole('button', { name: 'Stop backfill' }));
     await user.click(screen.getByRole('button', { name: 'Refresh status' }));
-    expect(mockActions.handleBackfillAction.mock.calls).toEqual([['start'], ['stop']]);
+    expect(mockActions.handleBackfillAction.mock.calls).toEqual([['start', { reviewRequestTimes: false }], ['stop']]);
     expect(mockActions.refreshBackfillStatus).toHaveBeenCalledTimes(1);
 
     rerender(tree({ statusValue: status({ backfillButtonState: { ...DEFAULT_BACKFILL_BUTTON_STATE, startDisabled: true, refreshDisabled: true } }) }));
     expect(screen.getByRole('button', { name: 'Start backfill' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Stop backfill' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Refresh status' })).toBeDisabled();
+  });
+
+  test('Also fill in review request times: off at first; ticked, Start asks for them', async () => {
+    const user = userEvent.setup();
+    render(tree());
+    const box = screen.getByRole('checkbox', { name: /Also fill in review request times/ });
+    expect(box).not.toBeChecked();
+    await user.click(box);
+    await user.click(screen.getByRole('button', { name: 'Start backfill' }));
+    expect(mockActions.handleBackfillAction).toHaveBeenLastCalledWith('start', { reviewRequestTimes: true });
   });
 
   test('it loads at mount, while the drawer is closed, and again when the section is opened', async () => {

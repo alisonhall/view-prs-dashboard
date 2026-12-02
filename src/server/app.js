@@ -1642,12 +1642,19 @@ const getViewPrsBackfillPublicState = async () => {
   }
 };
 
-const runViewPrsBackfillAction = async (action) => {
+// reviewRequestTimes (start): the backfill also refreshes recent rows
+// without when each review was asked for (--review-request-times).
+const runViewPrsBackfillAction = async (action, { reviewRequestTimes = false } = {}) => {
   const result = await callRunViewPrsShellScript(
     viewPrsBackfillManagerRelativePath,
     [action],
     4 * 1024 * 1024,
-    { timeoutMs: viewPrsBackfillActionTimeoutMs },
+    {
+      timeoutMs: viewPrsBackfillActionTimeoutMs,
+      ...(action === "start" && reviewRequestTimes
+        ? { env: { BACKFILL_EXTRA_ARGS: "--review-request-times" } }
+        : {}),
+    },
   );
   const parsed = parseBackfillCommandOutput(result.stdout, result.stderr);
 

@@ -126,7 +126,10 @@ const registerViewPrsBackfillRoutes = ({
 
         const timingContext = createTimingContext();
         try {
-          const result = await runViewPrsBackfillAction(action);
+          // Start: also the recent rows without review request times.
+          const result = await runViewPrsBackfillAction(action, {
+            reviewRequestTimes: req.body?.reviewRequestTimes === true,
+          });
           const successResult = buildBackfillActionSuccessResult({
             result,
             action,
