@@ -615,3 +615,41 @@
   font-size: var(--font-size-sm);
   color: var(--color-text-muted);
 }
+
+/* Who reviews whom: a cell's count opens its PRs below the grid. */
+.review-matrix-cell-button {
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.review-matrix-cell-button:hover,
+.review-matrix-cell-button[aria-expanded="true"] {
+  text-decoration: underline;
+}
+
+.review-matrix-cell-button[aria-expanded="true"] {
+  font-weight: 700;
+}
+
+.review-matrix-panel {
+  margin-top: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-accent-subtle);
+}
+
+.review-matrix-panel-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.review-matrix-panel-heading h4 {
+  margin: 0;
+}

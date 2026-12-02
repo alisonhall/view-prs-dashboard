@@ -35,6 +35,10 @@ describe('buildReviewMatrix', () => {
     expect(matrix.reviewers).toEqual(['bo', 'ana', 'cy']);
     expect(matrix.authors).toEqual(['ana', 'bo']);
     expect(matrix.authorTotals.get('ana')).toEqual({ prs: 3, reviews: 3, comments: 2 });
+    expect(matrix.cellPrs.get(reviewMatrixKey('bo', 'ana'))?.map(({ entry, reviews, comments }) => [entry.prNumber, reviews, comments])).toEqual([
+      ['1', 2, 1],
+      ['2', 1, 0],
+    ]);
   });
 
   test('only what falls in the dates, and only the picked reviewers', () => {

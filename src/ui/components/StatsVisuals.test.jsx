@@ -102,4 +102,38 @@ describe('StatsVisuals', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Waiting on alex: 1 PR. Show them' }));
     expect(screen.getByRole('list', { name: 'Waiting on alex' })).toHaveTextContent('Add search');
   });
+
+  test('given a Who reviews whom cell, when clicking it, then the PRs behind it show with what the reviewer did', () => {
+    const rows = [
+      {
+        repo: 'acme/web',
+        prNumber: '3',
+        data: { number: '3', title: 'Fix nav', authorLogin: 'ana', reviews: [{ authorLogin: 'alex', submittedAt: '2026-07-01T10:00:00Z', state: 'APPROVED' }] },
+      },
+    ];
+    renderVisuals({ stats: { reviewerRows: buildReviewerRows() }, rows });
+    fireEvent.click(screen.getByRole('button', { name: "alex on ana's PRs: 1. Show the PRs" }));
+    expect(screen.getByRole('region', { name: "alex on ana's PRs" })).toHaveTextContent('Fix nav');
+    expect(screen.getByRole('region', { name: "alex on ana's PRs" })).toHaveTextContent('1 review');
+  });
+
+  test('given answered review requests, when opening Answered, then each PR shows how fast they responded', () => {
+    const rows = [
+      {
+        repo: 'acme/web',
+        prNumber: '8',
+        section: 'merged',
+        data: {
+          number: '8',
+          title: 'Add cache',
+          authorLogin: 'ana',
+          reviewRequestTimes: [{ login: 'alex', requestedAt: '2026-07-01T08:00:00Z' }],
+          reviews: [{ authorLogin: 'alex', submittedAt: '2026-07-01T13:00:00Z', state: 'APPROVED' }],
+        },
+      },
+    ];
+    renderVisuals({ stats: { reviewerRows: buildReviewerRows() }, rows });
+    fireEvent.click(screen.getByRole('button', { name: 'Answered by alex: 1 PR. Show them' }));
+    expect(screen.getByRole('list', { name: 'Answered by alex' })).toHaveTextContent('responded in 5h');
+  });
 });

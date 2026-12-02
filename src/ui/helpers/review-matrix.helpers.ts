@@ -22,6 +22,8 @@ export interface ReviewMatrix {
   authors: string[];
   // `${reviewer}\n${author}` -> counts.
   cells: Map<string, ReviewMatrixCell>;
+  // The PRs behind each cell, with what the reviewer did on each.
+  cellPrs: Map<string, Array<{ entry: PrEntry } & Omit<ReviewMatrixCell, "prs">>>;
   // Each reviewer's and author's totals over everyone (not just those shown).
   reviewerTotals: Map<string, ReviewMatrixCell>;
   authorTotals: Map<string, ReviewMatrixCell>;
@@ -61,6 +63,7 @@ export const buildReviewMatrix = (
 ): ReviewMatrix => {
   const inDates = (iso: string) => (!start || iso >= start) && (!end || iso <= end);
   const cells = new Map<string, ReviewMatrixCell>();
+  const cellPrs: ReviewMatrix["cellPrs"] = new Map();
   const reviewerTotals = new Map<string, ReviewMatrixCell>();
   const authorTotals = new Map<string, ReviewMatrixCell>();
 
@@ -90,6 +93,8 @@ export const buildReviewMatrix = (
     counts.forEach((cell, reviewer) => {
       const part = { ...cell, prs: 1 };
       add(cells, reviewMatrixKey(reviewer, author), part);
+      const key = reviewMatrixKey(reviewer, author);
+      cellPrs.set(key, [...(cellPrs.get(key) ?? []), { entry, reviews: cell.reviews, comments: cell.comments }]);
       add(reviewerTotals, reviewer, part);
       add(authorTotals, author, part);
     });
@@ -101,5 +106,5 @@ export const buildReviewMatrix = (
       .slice(0, limit)
       .map(([key]) => key);
 
-  return { reviewers: busiest(reviewerTotals), authors: busiest(authorTotals), cells, reviewerTotals, authorTotals };
+  return { reviewers: busiest(reviewerTotals), authors: busiest(authorTotals), cells, cellPrs, reviewerTotals, authorTotals };
 };

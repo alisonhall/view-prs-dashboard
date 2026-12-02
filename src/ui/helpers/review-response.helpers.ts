@@ -22,11 +22,21 @@ export interface ReviewQueueItem {
   since: string;
 }
 
+export interface ReviewResponseItem {
+  entry: PrEntry;
+  askedAt: string;
+  // How long they took (ms); null when not answered.
+  ms: number | null;
+}
+
 export interface ReviewerResponse {
   key: string;
   asked: number;
   answered: number;
   notAnswered: number;
+  // The asks behind those: answered (slowest first) and not answered.
+  responses: ReviewResponseItem[];
+  unanswered: ReviewResponseItem[];
   // Each answered ask's time to respond (ms), and their middle value.
   responseMs: number[];
   medianMs: number | null;
@@ -68,7 +78,7 @@ export const buildReviewResponse = (
   const reviewerOf = (key: string) => {
     let found = byReviewer.get(key);
     if (!found) {
-      found = { key, asked: 0, answered: 0, notAnswered: 0, responseMs: [], medianMs: null, queue: [] };
+      found = { key, asked: 0, answered: 0, notAnswered: 0, responses: [], unanswered: [], responseMs: [], medianMs: null, queue: [] };
       byReviewer.set(key, found);
     }
     return found;
@@ -118,10 +128,13 @@ export const buildReviewResponse = (
         if (!inDates(askedAt)) return;
         reviewer.asked += 1;
         if (response) {
+          const ms = Date.parse(response) - Date.parse(askedAt);
           reviewer.answered += 1;
-          reviewer.responseMs.push(Date.parse(response) - Date.parse(askedAt));
+          reviewer.responseMs.push(ms);
+          reviewer.responses.push({ entry, askedAt, ms });
         } else if (!(open && stillRequested.has(key))) {
           reviewer.notAnswered += 1;
+          reviewer.unanswered.push({ entry, askedAt, ms: null });
         }
       });
     });
@@ -141,6 +154,8 @@ export const buildReviewResponse = (
       ...reviewer,
       medianMs: median(reviewer.responseMs),
       queue: [...reviewer.queue].sort((a, b) => (a.since || "~").localeCompare(b.since || "~")),
+      responses: [...reviewer.responses].sort((a, b) => (b.ms ?? 0) - (a.ms ?? 0)),
+      unanswered: [...reviewer.unanswered].sort((a, b) => b.askedAt.localeCompare(a.askedAt)),
     }))
     .filter((reviewer) => reviewer.asked > 0 || reviewer.queue.length > 0)
     .sort((a, b) => b.queue.length - a.queue.length || b.asked - a.asked || a.key.localeCompare(b.key));

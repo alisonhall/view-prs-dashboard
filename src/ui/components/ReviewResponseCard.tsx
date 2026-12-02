@@ -3,7 +3,9 @@
  * reviewer, the PRs waiting on their review now (open the count for the
  * list), how long the longest has waited, and, in the dates, how long they
  * take to respond once asked and how many asks went unanswered
- * (buildReviewResponse). Honours the picked reviewers. Response times need
+ * (buildReviewResponse). Each count opens its PRs below the row: waiting
+ * (how long), answered (how fast, slowest first) or not answered. Honours
+ * the picked reviewers. Response times need
  * when each review was asked for, which rows keep from their next refresh.
  *
  * @module components/ReviewResponseCard
@@ -21,6 +23,17 @@ import { AuthorPrLinkRow, authorPrRowKey } from './AuthorPrLinkRow';
 import { Button } from './ui/Button';
 
 export const REVIEW_RESPONSE_ROWS = 15;
+
+// What a row's open list shows: the PRs waiting on them, their answered
+// asks (slowest first) or the asks they didn't answer.
+type Part = 'queue' | 'answered' | 'notAnswered';
+const PART_WORDS: Record<Part, string> = { queue: 'Waiting on', answered: 'Answered by', notAnswered: 'Not answered by' };
+
+// "Oct 3, 2026".
+const formatAsked = (iso: string) => {
+  const ms = Date.parse(iso);
+  return Number.isFinite(ms) ? new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '';
+};
 
 export function ReviewResponseCard({ rows, actorsMap = {}, now = Date.now() }: { rows: PrEntry[]; actorsMap?: ActorsMap; now?: number }) {
   const { normalizeActorLogin, getPreferredActorKey, resolveActorDisplayName, loginOfActorKey } = useActorIdentity();
@@ -78,7 +91,30 @@ export function ReviewResponseCard({ rows, actorsMap = {}, now = Date.now() }: {
           <tbody>
             {shown.map((reviewer) => {
               const name = nameOf(reviewer.key);
-              const open = openKey === reviewer.key;
+              const openPart = openKey.startsWith(`${reviewer.key}\n`) ? (openKey.slice(reviewer.key.length + 1) as Part) : null;
+              // A count that opens its PRs below the row (0: plain).
+              const cell = (part: Part, count: number, words: string) =>
+                count > 0 ? (
+                  <button
+                    type="button"
+                    className="stats-cell-button"
+                    aria-expanded={openPart === part}
+                    aria-label={`${words} ${name}: ${count} PR${count === 1 ? '' : 's'}. ${openPart === part ? 'Hide' : 'Show'} them`}
+                    onClick={() => setOpenKey(openPart === part ? '' : `${reviewer.key}\n${part}`)}
+                  >
+                    {count}
+                  </button>
+                ) : (
+                  <span className="stats-cell-plain">0</span>
+                );
+              const list =
+                openPart === 'queue'
+                  ? reviewer.queue.map((item) => ({ entry: item.entry, detail: item.since ? `waiting ${waitOf(item.since)}` : '' }))
+                  : openPart === 'answered'
+                    ? reviewer.responses.map((item) => ({ entry: item.entry, detail: `responded in ${formatWait(item.ms ?? 0)}` }))
+                    : openPart === 'notAnswered'
+                      ? reviewer.unanswered.map((item) => ({ entry: item.entry, detail: `asked ${formatAsked(item.askedAt)}` }))
+                      : [];
               return (
                 <Fragment key={reviewer.key}>
                   <tr>
@@ -87,32 +123,18 @@ export function ReviewResponseCard({ rows, actorsMap = {}, now = Date.now() }: {
                         {name}
                       </AuthorLink>
                     </th>
-                    <td>
-                      {reviewer.queue.length > 0 ? (
-                        <button
-                          type="button"
-                          className="stats-cell-button"
-                          aria-expanded={open}
-                          aria-label={`Waiting on ${name}: ${reviewer.queue.length} PR${reviewer.queue.length === 1 ? '' : 's'}. ${open ? 'Hide' : 'Show'} them`}
-                          onClick={() => setOpenKey(open ? '' : reviewer.key)}
-                        >
-                          {reviewer.queue.length}
-                        </button>
-                      ) : (
-                        <span className="stats-cell-plain">0</span>
-                      )}
-                    </td>
+                    <td>{cell('queue', reviewer.queue.length, 'Waiting on')}</td>
                     <td>{reviewer.queue.length ? waitOf(reviewer.queue[0]?.since ?? '') : ''}</td>
                     <td>{reviewer.medianMs === null ? '' : formatWait(reviewer.medianMs)}</td>
-                    <td>{reviewer.asked ? reviewer.answered : ''}</td>
-                    <td>{reviewer.asked ? reviewer.notAnswered : ''}</td>
+                    <td>{reviewer.asked ? cell('answered', reviewer.answered, 'Answered by') : ''}</td>
+                    <td>{reviewer.asked ? cell('notAnswered', reviewer.notAnswered, 'Not answered by') : ''}</td>
                   </tr>
-                  {open && (
+                  {openPart && list.length > 0 && (
                     <tr className="review-response-queue">
                       <td colSpan={6}>
-                        <ul className="author-stats-source-list" aria-label={`Waiting on ${name}`}>
-                          {reviewer.queue.map((item) => (
-                            <AuthorPrLinkRow key={authorPrRowKey(item.entry)} entry={item.entry} detail={item.since ? `waiting ${waitOf(item.since)}` : ''} />
+                        <ul className="author-stats-source-list" aria-label={`${PART_WORDS[openPart]} ${name}`}>
+                          {list.map(({ entry, detail }, index) => (
+                            <AuthorPrLinkRow key={`${authorPrRowKey(entry)}-${index}`} entry={entry} detail={detail} />
                           ))}
                         </ul>
                       </td>

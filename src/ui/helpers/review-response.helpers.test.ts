@@ -45,6 +45,9 @@ describe('buildReviewResponse', () => {
     const cy = reviewers.find((reviewer) => reviewer.key === 'cy');
     // Asked on #1 (merged, never answered) and on #2 (still waiting).
     expect(cy).toMatchObject({ asked: 2, answered: 0, notAnswered: 1, medianMs: null });
+    expect(cy?.unanswered.map((item) => [item.entry.prNumber, item.askedAt])).toEqual([['1', '2026-07-01T08:00:00Z']]);
+    // Slowest first.
+    expect(bo?.responses.map((item) => item.ms)).toEqual([2 * HOUR, HOUR]);
     expect(cy?.queue.map((item) => [item.entry.prNumber, item.since])).toEqual([['2', '2026-07-05T00:00:00Z']]);
     const dee = reviewers.find((reviewer) => reviewer.key === 'dee');
     expect(dee?.queue.map((item) => item.since)).toEqual(['2026-07-04T00:00:00Z']);
