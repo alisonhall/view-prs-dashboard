@@ -1297,18 +1297,21 @@ describe("route behavior", () => {
     expect(String(payload.summary || "").length).toBeGreaterThan(0);
   });
 
-  test("POST /backfill/start with reviewRequestTimes passes --review-request-times to the backfill; without it, nothing extra", async () => {
-    await postJson(server, "/backfill/start", { reviewRequestTimes: true });
-    expect(lastShellScriptOptions?.env).toEqual({ BACKFILL_EXTRA_ARGS: "--review-request-times" });
-    await postJson(server, "/backfill/start", {});
-    expect(lastShellScriptOptions?.env).toBeUndefined();
-    // Extra args already set for the backfill are kept.
-    process.env.BACKFILL_EXTRA_ARGS = "--repo owner/repo";
+  test("POST /backfill/start with reviewRequestTimes adds --review-request-times to the backfill's extra args; without it, nothing extra", async () => {
+    const previous = process.env.BACKFILL_EXTRA_ARGS;
     try {
+      delete process.env.BACKFILL_EXTRA_ARGS;
+      await postJson(server, "/backfill/start", { reviewRequestTimes: true });
+      expect(lastShellScriptOptions?.env).toEqual({ BACKFILL_EXTRA_ARGS: "--review-request-times" });
+      await postJson(server, "/backfill/start", {});
+      expect(lastShellScriptOptions?.env).toBeUndefined();
+      // Extra args already set for the backfill are kept.
+      process.env.BACKFILL_EXTRA_ARGS = "--repo owner/repo";
       await postJson(server, "/backfill/start", { reviewRequestTimes: true });
       expect(lastShellScriptOptions?.env).toEqual({ BACKFILL_EXTRA_ARGS: "--repo owner/repo --review-request-times" });
     } finally {
-      delete process.env.BACKFILL_EXTRA_ARGS;
+      if (previous === undefined) delete process.env.BACKFILL_EXTRA_ARGS;
+      else process.env.BACKFILL_EXTRA_ARGS = previous;
     }
   });
 
