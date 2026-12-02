@@ -133,14 +133,14 @@ export function ReviewerCellPanel({ reviewer, cellKey, onClose }: { reviewer: Re
   const comments = useMemo(() => {
     if (!kind?.comments) return [];
     const { kinds, keep } = kind.comments;
-    return collectPersonComments(details.entries, reviewer.login, normalizeActorLogin, {
+    return collectPersonComments(details.loaded, reviewer.login, normalizeActorLogin, {
       start: range.start,
       end: range.end,
       othersPrsOnly: true,
       kinds,
       getPreferredActorKey,
     }).filter((comment) => !keep || keep(comment));
-  }, [kind, details.entries, reviewer.login, normalizeActorLogin, getPreferredActorKey, range.start, range.end]);
+  }, [kind, details.loaded, reviewer.login, normalizeActorLogin, getPreferredActorKey, range.start, range.end]);
 
   if (!kind) return null;
 

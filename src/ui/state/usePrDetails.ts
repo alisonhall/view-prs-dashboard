@@ -31,6 +31,9 @@ export interface PrDetailsState {
   // The rows asked for, each with its detail once fetched (rows that were
   // never slim as they are); in the order asked.
   entries: PrEntry[];
+  // Of those, the ones with their detail (text) - what a list of comments
+  // reads, so it doesn't show them blank while the rest load.
+  loaded: PrEntry[];
   loading: boolean;
   failed: boolean;
   retry: () => void;
@@ -95,10 +98,12 @@ export function usePrDetails(keys: readonly string[], enabled = true): PrDetails
     [keysText, byPrNumber, state.version],
   );
 
+  const loaded = useMemo(() => entries.filter((entry) => entry.data?.detailSlim !== true), [entries]);
   const retry = useCallback(() => setAttempt((count) => count + 1), []);
   const isCurrent = state.forKeys === keysText;
   return {
     entries,
+    loaded,
     loading: enabled && missing.length > 0 && !(isCurrent && state.failed),
     failed: enabled && isCurrent && state.failed && missing.length > 0,
     retry,

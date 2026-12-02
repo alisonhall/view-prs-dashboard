@@ -47,6 +47,9 @@ const AuthorWaitingSection = lazy(() =>
 );
 const AuthorsViewMode = lazy(() => import('../AuthorsViewMode').then((m) => ({ default: m.AuthorsViewMode })));
 const AuthorCompareView = lazy(() => import('../AuthorCompareView').then((m) => ({ default: m.AuthorCompareView })));
+const AuthorWrittenCommentsSection = lazy(() =>
+  import('../AuthorWrittenCommentsSection').then((m) => ({ default: m.AuthorWrittenCommentsSection })),
+);
 const AuthorStatsSection = lazy(() =>
   import('../AuthorStatsSection').then((m) => ({ default: m.AuthorStatsSection })),
 );
@@ -222,7 +225,7 @@ export function AppShell() {
               <div id="author-insights">
                 <ViewHeading
                   title="Authors"
-                  description="One author at a time, or several compared side by side: what their open PRs are waiting on, how their PRs go through review and how they review others, your comments about them, your notes on their PRs, and the PRs they've opened."
+                  description="One author at a time, or several compared side by side: what their open PRs are waiting on, how their PRs go through review and how they review others, the comments they've written, your comments about them, your notes on their PRs, and the PRs they've opened."
                 />
                 <AuthorsViewMode
                   compare={<AuthorCompareView />}
@@ -239,6 +242,9 @@ export function AppShell() {
                       </div>
                       <div id="author-insights-stats-root" role="region" aria-label="Author's stats">
                         <AuthorStatsSection />
+                      </div>
+                      <div id="author-insights-written-comments-root" role="region" aria-label="Author's comments on PRs">
+                        <AuthorWrittenCommentsSection />
                       </div>
                       <div id="author-insights-content-root" role="region" aria-label="Author comments">
                         <AuthorInsightsCommentsSection />
