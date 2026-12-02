@@ -203,6 +203,12 @@ Improvements noted once PRs could come from several repos and sources (subscript
 - [ ] Compare authors side by side in the Authors view: the stats each author already has, shown for several authors at once, with charts or graphs where they make the comparison clearer (added 2026-12-02). Must include PRs merged and line changes in PRs, plus any other stats that are useful to compare.
 - [ ] Fix the line graph comparisons in Review stats (e.g. "Activity over time per author") not scaling to fit the page: over a large time range they sometimes don't show the full range (added 2026-12-02)
 - [ ] In the table at the bottom of Review stats, replace the `Show sources` buttons (which open a long list of PR names and links) with clickable cells: clicking a cell lists the PRs that made up that cell's count, and for a comments cell also shows the comments' contents (added 2026-12-02)
+- [ ] Stats about an author's own PRs in the Authors view: time to first review, time to merge, review rounds and changes requested, PR size, comments received, and how many of those threads were resolved (added 2026-12-02). These also give the author comparison above more to compare.
+- [ ] Who reviews whom: a reviewer-by-author grid of how many reviews and comments each person gave each author, to spot uneven review load and pairs who never review each other (added 2026-12-02)
+- [ ] Reviewer response time and queue in Review stats: per reviewer, the time from a review request to their first review, and how many review requests are waiting on them now (added 2026-12-02)
+- [ ] Change since the last period on the Review stats cards: each number with its change from the previous range of the same length, e.g. "Approvals 42, up 8 from the previous 3 months" (added 2026-12-02)
+- [ ] Link Review stats and Authors: clicking a person in Review stats opens them in Authors, the Authors view links to their reviewing stats, and both views share one date range (added 2026-12-02)
+- [ ] Leave trivial PRs out of the stats: an option to skip PRs under a chosen size, or with chosen labels (e.g. dependency bumps), so they don't skew the averages (added 2026-12-02)
 
 ### Styling
 
