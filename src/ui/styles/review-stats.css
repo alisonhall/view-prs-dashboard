@@ -653,3 +653,10 @@
 .review-matrix-panel-heading h4 {
   margin: 0;
 }
+
+/* Last 30 / 90 days, All time: level with the fields' boxes. */
+.stats-range-presets {
+  display: flex;
+  align-items: flex-end;
+  padding-bottom: 2px;
+}

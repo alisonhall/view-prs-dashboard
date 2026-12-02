@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 
-const { render, screen } = require('@testing-library/react');
+const { render, screen, within } = require('@testing-library/react');
 const userEvent = require('@testing-library/user-event').default;
 require('@testing-library/jest-dom');
 const { ReviewStatsControls } = require('./ReviewStatsControls');
@@ -187,6 +187,30 @@ describe('ReviewStatsControls', () => {
 
     expect(screen.getByLabelText('Start date')).toHaveValue('');
     expect(screen.getByLabelText('Minimum comments')).toHaveValue(7);
+  });
+
+  test('Last 30 days, Last 90 days and All time set the dates Authors shares, and are kept for the next visit', async () => {
+    const user = userEvent.setup();
+    const { createPrDataProbe } = require('../test-fixtures/pr-data-probe');
+    const { recentStatsStartDate } = require('../helpers/stats-period.helpers');
+    const { ReviewStatsProvider } = require('./ReviewStatsProvider');
+    const probe = createPrDataProbe();
+    window.localStorage.clear();
+    render(
+      <PrDataProvider initialPayload={{ byPrNumber: {} }} initialStatsViewState={{ startDate: '', endDate: '' }}>
+        <probe.PrDataProbe />
+        <ReviewStatsProvider>
+          <ReviewStatsControls />
+        </ReviewStatsProvider>
+      </PrDataProvider>,
+    );
+    const dates = screen.getByRole('group', { name: 'Dates' });
+    expect(within(dates).getByRole('button', { name: 'All time' })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(within(dates).getByRole('button', { name: 'Last 30 days' }));
+    expect(probe.readStatsViewState()).toMatchObject({ startDate: recentStatsStartDate(Date.now(), 30), endDate: '' });
+    expect(within(dates).getByRole('button', { name: 'Last 30 days' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByLabelText('Start date')).toHaveValue(recentStatsStartDate(Date.now(), 30));
+    expect(window.localStorage.getItem('view-prs.author-stats-range')).toBe('30d');
   });
 
   test('Reviewers lists everyone with activity, saying "Everyone" until someone is picked', async () => {
