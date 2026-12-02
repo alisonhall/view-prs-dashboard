@@ -378,7 +378,7 @@ export function ReviewStatsContent() {
   } = useReviewStats();
   const hasPickedReviewers = Array.isArray(statsViewState?.reviewers) && statsViewState.reviewers.length > 0;
   // Without the trivial PRs left out (useStatsSkip).
-  const { keep } = useStatsSkip();
+  const { keep, active: leavingOut } = useStatsSkip();
   const rows = useMemo(() => keep(Object.values(payload?.byPrNumber || {})), [payload, keep]);
   const actorsMap = payload?.actorsMap || {};
   const isVisible = useIsTabPanelVisible('tab-panel-review-stats');
@@ -439,7 +439,7 @@ export function ReviewStatsContent() {
           before={stats.previous && { value: stats.previous.summary.rows, period: stats.previous.period }}
           explanation={REVIEW_STATS_CARD_EXPLANATIONS.prs}
           value={String(stats.summary.rows)}
-          detail={describePrsCard(Boolean(dateRange.startDate || dateRange.endDate), hasPickedReviewers)}
+          detail={`${describePrsCard(Boolean(dateRange.startDate || dateRange.endDate), hasPickedReviewers)}${leavingOut ? ', trivial PRs left out' : ''}`}
           sources={stats.summary.sources.rows}
           formatter={(item) => {
             const author = String(item?.prAuthor || '').trim();

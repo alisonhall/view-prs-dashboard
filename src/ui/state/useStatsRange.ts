@@ -8,6 +8,8 @@ import { formatStatsRangeDate, recentStatsStartDate, RECENT_STATS_DAYS } from '.
 // in Review stats, show there as they are. "Last 90 days" or "All time" is
 // kept for the next visit (localStorage); other dates aren't.
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 export const STATS_RANGE_STORAGE_KEY = 'view-prs.author-stats-range';
 
 export type StatsRangeKind = 'recent' | 'all' | 'custom';
@@ -63,7 +65,10 @@ export function useStatsRange(): StatsRange {
     [setStatsViewState],
   );
   return useMemo(() => {
-    const kind: StatsRangeKind = !startDate && !endDate ? 'all' : startDate === recentStart && !endDate ? 'recent' : 'custom';
+    // A day either way is still "Last 90 days": the app's dates were set
+    // when it loaded, and an open page passes midnight (UTC).
+    const isRecent = !endDate && Math.abs(Date.parse(`${startDate}T00:00:00Z`) - Date.parse(`${recentStart}T00:00:00Z`)) <= DAY_MS;
+    const kind: StatsRangeKind = !startDate && !endDate ? 'all' : isRecent ? 'recent' : 'custom';
     const from = formatStatsRangeDate(startDate);
     const to = formatStatsRangeDate(endDate);
     const words =

@@ -202,6 +202,12 @@ describe('AuthorStatsSection', () => {
     expect(JSON.parse(window.localStorage.getItem(STATS_SKIP_STORAGE_KEY))).toEqual({ skipUnderLines: 41, skipLabels: [] });
   });
 
+  test('a page left open past midnight still reads as the last 90 days', () => {
+    const yesterday = new Date(Date.now() - DAY - 89 * DAY).toISOString().slice(0, 10);
+    renderSection('octocat', ROWS, { startDate: yesterday, endDate: '' });
+    expect(screen.getByRole('button', { name: 'Last 90 days' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
   test('links to their reviewing in Review stats: only them picked, there', () => {
     renderSection('octocat', ROWS, {});
     fireEvent.click(screen.getByRole('button', { name: 'Their reviewing in Review stats' }));
