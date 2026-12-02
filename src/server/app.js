@@ -1652,7 +1652,12 @@ const runViewPrsBackfillAction = async (action, { reviewRequestTimes = false } =
     {
       timeoutMs: viewPrsBackfillActionTimeoutMs,
       ...(action === "start" && reviewRequestTimes
-        ? { env: { BACKFILL_EXTRA_ARGS: "--review-request-times" } }
+        ? {
+            // Added to any extra args already set for the backfill.
+            env: {
+              BACKFILL_EXTRA_ARGS: `${process.env.BACKFILL_EXTRA_ARGS || ""} --review-request-times`.trim(),
+            },
+          }
         : {}),
     },
   );

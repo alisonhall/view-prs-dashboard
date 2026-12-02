@@ -1302,6 +1302,14 @@ describe("route behavior", () => {
     expect(lastShellScriptOptions?.env).toEqual({ BACKFILL_EXTRA_ARGS: "--review-request-times" });
     await postJson(server, "/backfill/start", {});
     expect(lastShellScriptOptions?.env).toBeUndefined();
+    // Extra args already set for the backfill are kept.
+    process.env.BACKFILL_EXTRA_ARGS = "--repo owner/repo";
+    try {
+      await postJson(server, "/backfill/start", { reviewRequestTimes: true });
+      expect(lastShellScriptOptions?.env).toEqual({ BACKFILL_EXTRA_ARGS: "--repo owner/repo --review-request-times" });
+    } finally {
+      delete process.env.BACKFILL_EXTRA_ARGS;
+    }
   });
 
   test("stops backfill when POST /backfill/stop is requested", async () => {
