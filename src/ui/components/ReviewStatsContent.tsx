@@ -331,7 +331,7 @@ function ReviewerRow({
                   {value}
                 </button>
               ) : (
-                String(value)
+                <span className="stats-cell-plain">{String(value)}</span>
               )}
             </td>
           );

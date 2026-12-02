@@ -248,6 +248,12 @@
   cursor: pointer;
 }
 
+.stats-cell-plain {
+  display: inline-block;
+  padding: 1px 7px;
+  font-variant-numeric: tabular-nums;
+}
+
 .stats-cell-button:hover {
   background: var(--color-accent-subtle);
 }
