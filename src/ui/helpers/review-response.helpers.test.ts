@@ -1,8 +1,9 @@
 import { buildReviewResponse } from './review-response.helpers';
+import type { PrEntry } from '../types/pr-data.ts';
 
 const key = (login: unknown) => String(login || '').trim().toLowerCase();
 const deps = { normalizeActorLogin: key, getPreferredActorKey: key };
-const pr = (number: number, section: string, data: Record<string, unknown>) => ({
+const pr = (number: number, section: PrEntry['section'], data: Record<string, unknown>): PrEntry => ({
   repo: 'acme/web',
   prNumber: String(number),
   section,
