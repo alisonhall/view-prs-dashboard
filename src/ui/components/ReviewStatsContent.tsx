@@ -41,6 +41,7 @@
 
 import React, { useMemo, useRef, useState, type ReactNode } from 'react';
 import { StatsVisuals } from './StatsVisuals';
+import { useStatsSkip } from '../state/useStatsSkip';
 import { describeStatsChange, type PreviousStatsPeriod } from '../helpers/stats-period.helpers.ts';
 import { usePrData } from '../state/PrDataContext';
 import { useReviewStats, type ReviewStatsValue } from '../state/ReviewStatsContext';
@@ -376,7 +377,9 @@ export function ReviewStatsContent() {
     buildPreviousPeriodStats,
   } = useReviewStats();
   const hasPickedReviewers = Array.isArray(statsViewState?.reviewers) && statsViewState.reviewers.length > 0;
-  const rows = useMemo(() => Object.values(payload?.byPrNumber || {}), [payload]);
+  // Without the trivial PRs left out (useStatsSkip).
+  const { keep } = useStatsSkip();
+  const rows = useMemo(() => keep(Object.values(payload?.byPrNumber || {})), [payload, keep]);
   const actorsMap = payload?.actorsMap || {};
   const isVisible = useIsTabPanelVisible('tab-panel-review-stats');
   const lastStatsRef = useRef<ControlledStats | null>(null);
@@ -400,7 +403,7 @@ export function ReviewStatsContent() {
     if (!isVisible) {
       return lastStatsRef.current;
     }
-    const currentRows = Object.values(payload?.byPrNumber || {});
+    const currentRows = keep(Object.values(payload?.byPrNumber || {}));
     if (!currentRows.length) {
       lastStatsRef.current = null;
       return null;
@@ -415,7 +418,7 @@ export function ReviewStatsContent() {
     };
     lastStatsRef.current = computed;
     return computed;
-  }, [payload, buildReviewerStats, applyStatsControls, buildPreviousPeriodStats, isVisible]);
+  }, [payload, keep, buildReviewerStats, applyStatsControls, buildPreviousPeriodStats, isVisible]);
 
   if (!stats) {
     return <p className="stats-empty">No filtered rows available for review statistics.</p>;

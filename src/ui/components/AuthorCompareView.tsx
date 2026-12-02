@@ -30,6 +30,7 @@ import {
 import { formatWait, type TeamMedians } from '../helpers/author-stats.helpers.ts';
 import { createPrUserInitialsHelpers } from '../helpers/pr-user-initials.helpers.ts';
 import { useStatsRange } from '../state/useStatsRange';
+import { useStatsSkip } from '../state/useStatsSkip';
 import { StatsRangeChips } from './StatsRangeChips';
 import { AuthorLink } from './AuthorLink';
 import { Avatar } from './ui/Avatar';
@@ -184,7 +185,8 @@ export function AuthorCompareView() {
   const [picked, setPicked] = useState<string[] | null>(readStoredPick);
   const [sort, setSort] = useState<{ key: string; descending: boolean }>({ key: 'merged', descending: true });
   const [trend, setTrend] = useState<TrendKind>('merged');
-  const rows = useMemo(() => Object.values(payload?.byPrNumber || {}), [payload]);
+  const { keep } = useStatsSkip();
+  const rows = useMemo(() => keep(Object.values(payload?.byPrNumber || {})), [payload, keep]);
   const { since, until } = range;
   const actorsMap = payload?.actorsMap || {};
   const nameOf = (key: string) => resolveActorDisplayName(key, actorsMap) || loginOfActorKey(key);

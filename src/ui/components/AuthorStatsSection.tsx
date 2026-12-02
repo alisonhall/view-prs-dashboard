@@ -40,6 +40,7 @@ import { createPrUserInitialsHelpers } from '../helpers/pr-user-initials.helpers
 import { AuthorLink } from './AuthorLink';
 import { Avatar } from './ui/Avatar';
 import { useStatsRange } from '../state/useStatsRange';
+import { useStatsSkip } from '../state/useStatsSkip';
 import { useTabState } from '../state/TabStateContext';
 import { StatsRangeChips } from './StatsRangeChips';
 import { Tooltip } from './ui/Tooltip';
@@ -244,7 +245,8 @@ export function AuthorStatsSection() {
   const { setActiveDataTab } = useTabState();
   const { getPreferredActorKey } = useActorIdentity();
   const range = useStatsRange();
-  const rows = useMemo(() => Object.values(payload?.byPrNumber || {}), [payload]);
+  const { keep } = useStatsSkip();
+  const rows = useMemo(() => keep(Object.values(payload?.byPrNumber || {})), [payload, keep]);
   // Any of their PRs, or a review of someone else's, stored at all.
   const hasAnything = useMemo(
     () =>

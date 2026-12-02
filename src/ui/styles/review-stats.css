@@ -24,7 +24,8 @@
 }
 
 /* As tall as the fields' boxes. */
-.stats-reviewers .multi-select-summary {
+.stats-reviewers .multi-select-summary,
+.stats-skip-labels .multi-select-summary {
   min-height: 30px;
   box-sizing: border-box;
 }
@@ -585,4 +586,32 @@
   width: auto;
   min-width: 100%;
   table-layout: auto;
+}
+
+/* Leave out trivial PRs (StatsSkipControls), in Review stats and Authors. */
+.stats-skip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2) var(--space-3);
+}
+
+.stats-skip .ui-field.stats-skip-lines,
+.stats-controls .ui-field.stats-skip-lines:has(input[type="number"]) {
+  width: 180px;
+}
+
+.stats-skip-labels {
+  display: grid;
+  gap: 2px;
+  width: 220px;
+  max-width: 100%;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.stats-skip-count {
+  padding-bottom: 6px;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
 }

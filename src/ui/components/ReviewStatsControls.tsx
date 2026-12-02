@@ -27,6 +27,7 @@ import { useActorIdentity } from '../state/ActorIdentityContext';
 import { usePrData } from '../state/PrDataContext';
 import { useIsTabPanelVisible } from '../state/useIsTabPanelVisible';
 import { MultiSelectDropdown } from './ui/MultiSelectDropdown';
+import { StatsSkipControls } from './StatsSkipControls';
 import type { ReviewStatsViewState } from '../state/PrDataContext';
 import { NON_CREDENTIAL_INPUT_PROPS } from '../helpers/form-parsing.helpers.ts';
 
@@ -199,6 +200,8 @@ export function ReviewStatsControls() {
           onChange={(e) => commit({ endDate: String(e.target.value || '').trim() })}
         />
       </label>
+
+      <StatsSkipControls idPrefix="review-stats" />
 
       {/* Last, so its list opening in place pushes nothing after it down
           (the toolbar wraps). Not a .ui-field: its styles would reach the

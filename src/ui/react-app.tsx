@@ -38,6 +38,7 @@ import { PrSectionPreferencesProvider } from './state/PrSectionPreferencesProvid
 import { LocalBranchesProvider } from './state/LocalBranchesContext';
 import type { ReviewStatsViewState } from './state/PrDataContext';
 import { initialStatsRangeDates } from './state/useStatsRange';
+import { initialStatsSkip } from './state/useStatsSkip';
 
 const DEFAULT_STATS_VIEW_STATE: ReviewStatsViewState = {
   sortBy: 'riskyApprovals',
@@ -47,6 +48,8 @@ const DEFAULT_STATS_VIEW_STATE: ReviewStatsViewState = {
   // The range Review stats and Authors share: the last 90 days, or all
   // time if that was the last choice (useStatsRange).
   ...initialStatsRangeDates(),
+  // The trivial PRs left out of the stats, as last chosen (useStatsSkip).
+  ...initialStatsSkip(),
 };
 
 /**

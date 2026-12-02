@@ -10,6 +10,7 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 import { Chip, ChipGroup } from './ui/Chip';
+import { StatsSkipControls } from './StatsSkipControls';
 import { OPEN_AUTHOR_EVENT } from '../state/useOpenAuthor';
 
 export type AuthorsMode = 'one' | 'compare';
@@ -51,6 +52,7 @@ export function AuthorsViewMode({ one, compare }: { one: ReactNode; compare: Rea
             Compare authors
           </Chip>
         </ChipGroup>
+        <StatsSkipControls idPrefix="authors" />
       </div>
       {mode === 'compare' ? compare : one}
     </>

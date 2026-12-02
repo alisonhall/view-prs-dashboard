@@ -9,6 +9,8 @@ const { StoredPrRepoNamesProvider } = require('../state/RowRepoNamesContext');
 const { OPEN_AUTHOR_EVENT } = require('../state/useOpenAuthor');
 const { AUTHOR_STATS_RANGE_STORAGE_KEY } = require('./AuthorStatsSection');
 const { TabStateContext } = require('../state/TabStateContext');
+const { StatsSkipControls } = require('./StatsSkipControls');
+const { STATS_SKIP_STORAGE_KEY } = require('../state/useStatsSkip');
 const { createPrDataProbe } = require('../test-fixtures/pr-data-probe');
 const prDataProbe = createPrDataProbe();
 
@@ -179,6 +181,25 @@ describe('AuthorStatsSection', () => {
     expect(screen.getByRole('button', { name: 'Jul 4, 2026 to Jul 31, 2026' })).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(screen.getByRole('button', { name: 'All time' }));
     expect(prDataProbe.readStatsViewState()).toMatchObject({ startDate: '', endDate: '' });
+  });
+
+  test('leaves out trivial PRs: under the lines (a PR of unknown size stays), and says how many', () => {
+    window.localStorage.clear();
+    render(
+      <PrDataProvider initialStatsViewState={{}} initialPayload={{ byPrNumber: ROWS }} initialSelectedAuthorLogin="octocat">
+        <StoredPrRepoNamesProvider>
+          <StatsSkipControls idPrefix="test" />
+          <AuthorStatsSection />
+        </StoredPrRepoNamesProvider>
+      </PrDataProvider>,
+    );
+    expect(screen.getByRole('heading', { name: 'Across their 2 PRs stored' })).toBeInTheDocument();
+    const lines = screen.getByLabelText('Leave out PRs under (lines)');
+    fireEvent.change(lines, { target: { value: '41' } });
+    fireEvent.blur(lines);
+    expect(screen.getByRole('heading', { name: 'Across their 1 PR stored' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('1 PR left out');
+    expect(JSON.parse(window.localStorage.getItem(STATS_SKIP_STORAGE_KEY))).toEqual({ skipUnderLines: 41, skipLabels: [] });
   });
 
   test('links to their reviewing in Review stats: only them picked, there', () => {

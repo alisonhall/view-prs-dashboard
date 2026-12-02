@@ -634,6 +634,26 @@ describe('ReviewStatsContent', () => {
     expect(card.querySelector('.stat-card-change')).toHaveAttribute('title', '1 between Jun 21, 2026 and Jun 30, 2026');
   });
 
+  test('with the real Provider: PRs with a left-out label count nowhere in the stats', () => {
+    const approval = (number, labels) => ({
+      prNumber: String(number),
+      data: { number: String(number), title: `PR ${number}`, authorLogin: 'author', labels, reviews: [{ authorLogin: 'reviewer', state: 'APPROVED', submittedAt: '2026-07-05T00:00:00Z' }] },
+    });
+    render(
+      <TabStateContext.Provider value={{ activeDataTab: 'review-stats', setActiveDataTab: () => {} }}>
+        <PrDataProvider
+          initialPayload={{ byPrNumber: { 1: approval(1, []), 2: approval(2, ['dependencies']) } }}
+          initialStatsViewState={{ sortBy: 'reviews', filterMode: 'all', topN: 12, minComments: 0, skipLabels: ['dependencies'] }}
+        >
+          <ReviewStatsProvider>
+            <ReviewStatsContent />
+          </ReviewStatsProvider>
+        </PrDataProvider>
+      </TabStateContext.Provider>,
+    );
+    expect(screen.getByRole('group', { name: 'PRs' }).querySelector('.stat-card-value')).toHaveTextContent(/^1$/);
+  });
+
   describe('how each number is counted, on hover and focus', () => {
     test('each card label is focusable and described by how it is counted', () => {
       renderContent(buildStats());

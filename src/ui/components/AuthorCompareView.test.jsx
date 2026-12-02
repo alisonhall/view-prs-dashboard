@@ -73,7 +73,11 @@ describe('AuthorsViewMode', () => {
   afterEach(() => window.localStorage.clear());
 
   test('switches between one author and the comparison, kept in this browser; opening a person goes back to one', () => {
-    render(<AuthorsViewMode one={<p>One</p>} compare={<p>Many</p>} />);
+    render(
+      <PrDataProvider initialPayload={{ byPrNumber: ROWS }}>
+        <AuthorsViewMode one={<p>One</p>} compare={<p>Many</p>} />
+      </PrDataProvider>,
+    );
     expect(screen.getByText('One')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Compare authors' }));
     expect(screen.getByText('Many')).toBeInTheDocument();
