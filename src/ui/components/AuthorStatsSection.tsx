@@ -10,6 +10,9 @@
  * - "Show PRs" lists the PRs behind the number, longest wait (or biggest)
  *   first, each with its value and View in table.
  * - Under a median, the slowest 1 in 10 once there are 5 or more PRs.
+ * - Review rounds (a new round after each push that follows a review),
+ *   comments received (median per PR) and the share of review threads
+ *   resolved, each with the team's and the PRs behind it.
  * - "Their reviews of others": how many PRs they reviewed, how soon they
  *   first responded, how those reviews ended, and whose PRs they review most.
  * - "Over time": their PRs by the month opened; "By size": how long small,
@@ -47,6 +50,8 @@ const { getUserInitials } = createPrUserInitialsHelpers();
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const formatLines = (lines: number) => `${Math.round(lines).toLocaleString()} lines`;
 const formatShare = (part: number) => `${Math.round(part * 100)}%`;
+// "2", "1.5": medians of counts.
+const formatCount = (value: number) => String(Math.round(value * 10) / 10);
 
 export const AUTHOR_STATS_RANGE_STORAGE_KEY = 'view-prs.author-stats-range';
 
@@ -72,6 +77,11 @@ export const AUTHOR_STATS_EXPLANATIONS = {
   merge: 'The median time from a PR being opened to it being merged, over their merged PRs.',
   size: 'The median lines added plus lines deleted, over their PRs whose size is known.',
   changesRequested: 'How many of their reviewed PRs had at least one "changes requested" review from a person.',
+  reviewRounds:
+    'How many rounds of review their reviewed PRs took (median): a new round starts with a review after they pushed commits since the last one. Reviews by bots are left out.',
+  commentsReceived:
+    'Comments other people left on their PRs (top-level and in review threads; bots left out): the median per PR, and in all.',
+  threadsResolved: 'Of the review threads other people started on their PRs, how many are resolved now.',
   reviewers: 'Who reviewed the most of their PRs (any review counts, once per PR; bots left out).',
   team: 'The same, worked out over every author\'s PRs in the range.',
   teamFirstResponse: "The same over every reviewer's first review of every PR in the range.",
@@ -332,6 +342,37 @@ export function AuthorStatsSection() {
             team={team.changesRequestedShare === null ? undefined : formatShare(team.changesRequestedShare)}
             sources={stats.sources.changesRequested}
             formatSource={() => ''}
+          />
+          <StatCard
+            label="Review rounds"
+            explanation={AUTHOR_STATS_EXPLANATIONS.reviewRounds}
+            value={stats.reviewRounds === null ? '-' : formatCount(stats.reviewRounds)}
+            detail={
+              stats.reviewedPrs
+                ? `median, over ${plural(stats.reviewedPrs, 'reviewed PR')}; ${stats.multiRoundPrs} took more than one`
+                : 'No reviewed PRs yet'
+            }
+            team={team.reviewRounds === null ? undefined : formatCount(team.reviewRounds)}
+            sources={stats.sources.reviewRounds}
+            formatSource={(value) => plural(value, 'round')}
+          />
+          <StatCard
+            label="Comments received"
+            explanation={AUTHOR_STATS_EXPLANATIONS.commentsReceived}
+            value={stats.commentsPerPr === null ? '-' : `${formatCount(stats.commentsPerPr)} per PR`}
+            detail={`median; ${plural(stats.commentsReceived, 'comment')} in all`}
+            team={team.commentsReceived === null ? undefined : `${formatCount(team.commentsReceived)} per PR`}
+            sources={stats.sources.comments}
+            formatSource={(value) => plural(value, 'comment')}
+          />
+          <StatCard
+            label="Threads resolved"
+            explanation={AUTHOR_STATS_EXPLANATIONS.threadsResolved}
+            value={stats.threads ? formatShare(stats.resolvedThreads / stats.threads) : '-'}
+            detail={stats.threads ? `${stats.resolvedThreads} of ${plural(stats.threads, 'thread')}` : 'No review threads yet'}
+            team={team.resolvedShare === null ? undefined : formatShare(team.resolvedShare)}
+            sources={stats.sources.threads}
+            formatSource={(value) => (value ? `${value} unresolved` : 'all resolved')}
           />
           <PeopleCard
             label="Reviewed most by"

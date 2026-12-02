@@ -63,6 +63,35 @@ describe('AuthorStatsSection', () => {
     expect(reviewers).toEqual(['HUHubot2 PRs', 'MLMona Lisa1 PR']);
   });
 
+  test('review rounds, comments received and threads resolved, each with the team figure', () => {
+    const rows = {
+      ...ROWS,
+      'acme/web#1': {
+        ...ROWS['acme/web#1'],
+        data: {
+          ...ROWS['acme/web#1'].data,
+          activityEvents: [{ type: 'commit', actor: 'octocat', occurredAt: '2026-07-01T12:00:00Z' }],
+          commentEvents: [
+            { actor: 'hubot', channel: 'thread', occurredAt: '2026-07-01T05:00:00Z' },
+            { actor: 'mona', channel: 'top-level', occurredAt: '2026-07-02T00:00:00Z' },
+            { actor: 'octocat', channel: 'thread', occurredAt: '2026-07-01T06:00:00Z' },
+          ],
+          reviewThreads: [
+            { isResolved: true, comments: [{ authorLogin: 'hubot' }] },
+            { isResolved: false, comments: [{ authorLogin: 'mona' }] },
+          ],
+        },
+      },
+    };
+    renderSection('octocat', rows);
+
+    // 2 rounds (hubot, a push, mona) and 1 round.
+    expect(card('Review rounds')).toHaveTextContent('1.5median, over 2 reviewed PRs; 1 took more than one');
+    expect(card('Comments received')).toHaveTextContent('1 per PRmedian; 2 comments in all');
+    expect(card('Threads resolved')).toHaveTextContent('50%1 of 2 threads');
+    expect(card('Threads resolved')).toHaveTextContent('Team: 50%');
+  });
+
   test('a top reviewer opens on Authors', () => {
     const opened = [];
     const handler = (event) => opened.push(event.detail);

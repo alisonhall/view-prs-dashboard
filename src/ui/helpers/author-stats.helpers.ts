@@ -48,6 +48,15 @@ export interface PrReviewMeasures {
   // Each reviewer's first review (ms) and whether they approved or asked
   // for changes, by their preferred key.
   byReviewer: Record<string, ReviewerOnPr>;
+  // How many rounds of review it took: reviews by others, a new round
+  // starting with each review after the author pushed commits since the
+  // last one. null when no one else reviewed it.
+  reviewRounds: number | null;
+  // Comments by others (top-level and in review threads; bots left out).
+  commentsReceived: number;
+  // Review threads others started on it, and how many are resolved.
+  threads: number;
+  resolvedThreads: number;
 }
 
 export interface ReviewerOnPr {
@@ -60,6 +69,10 @@ export interface TeamMedians {
   firstReviewMs: number | null;
   mergeMs: number | null;
   size: number | null;
+  reviewRounds: number | null;
+  commentsReceived: number | null;
+  // Share of review threads resolved, 0-1.
+  resolvedShare: number | null;
   // Share of reviewed PRs with a change request, 0-1.
   changesRequestedShare: number | null;
 }
@@ -78,6 +91,16 @@ export interface AuthorStats {
   changesRequestedPrs: number;
   reviewedPrs: number;
   topReviewers: AuthorReviewerCount[];
+  // Median review rounds over their reviewed PRs, and how many took more
+  // than one.
+  reviewRounds: number | null;
+  multiRoundPrs: number;
+  // Comments others left on their PRs: in all, and the median per PR.
+  commentsReceived: number;
+  commentsPerPr: number | null;
+  // Review threads others started on their PRs, and how many are resolved.
+  threads: number;
+  resolvedThreads: number;
   // 1 in 10 of their PRs waited (or were) longer than this; null with
   // fewer than AUTHOR_P90_MIN_VALUES.
   p90: { firstReviewMs: number | null; mergeMs: number | null; size: number | null };
@@ -87,6 +110,10 @@ export interface AuthorStats {
     merge: AuthorStatSource[];
     size: AuthorStatSource[];
     changesRequested: AuthorStatSource[];
+    reviewRounds: AuthorStatSource[];
+    comments: AuthorStatSource[];
+    // Their PRs with review threads, most unresolved first (value: unresolved).
+    threads: AuthorStatSource[];
   };
   // The same across every author's PRs in the range.
   team: TeamMedians;
@@ -219,6 +246,32 @@ export const measurePrReview = (entry: PrEntry, getPreferredActorKey: GetPreferr
   const firstReviewAt = Math.min(...reviews.map((review) => parseSortableTime(review?.submittedAt)).filter(Number.isFinite));
   const mergedAt = parseSortableTime(data.mergedAt);
   const additions = toLines(data.additions);
+  const isOther = (login: unknown, name: unknown = "") => {
+    const key = getPreferredActorKey(login, name);
+    return Boolean(key) && key !== authorKey && !isBotReviewer(login, name);
+  };
+  const authorCommitTimes = [
+    ...(Array.isArray(data.activityEvents) ? data.activityEvents : [])
+      .filter((event) => event?.type === "commit" && getPreferredActorKey(event?.actor) === authorKey)
+      .map((event) => parseSortableTime(event?.occurredAt)),
+    ...(Array.isArray(data.commits) ? data.commits : [])
+      .filter((commit) => !commit?.authors?.length || commit.authors.some((person) => getPreferredActorKey(person?.login, person?.name) === authorKey))
+      .map((commit) => parseSortableTime(commit?.committedAt)),
+  ].filter(Number.isFinite);
+  const reviewTimes = reviews.map((review) => parseSortableTime(review?.submittedAt)).filter(Number.isFinite).sort((a, b) => a - b);
+  let reviewRounds: number | null = reviews.length ? 1 : null;
+  for (let index = 1; index < reviewTimes.length; index += 1) {
+    const previous = reviewTimes[index - 1] ?? 0;
+    const current = reviewTimes[index] ?? 0;
+    if (authorCommitTimes.some((time) => time > previous && time < current)) reviewRounds = (reviewRounds ?? 1) + 1;
+  }
+  const commentsReceived = (Array.isArray(data.commentEvents) ? data.commentEvents : []).filter(
+    (event) => (event?.channel === "thread" || event?.channel === "top-level") && isOther(event?.actor),
+  ).length;
+  const othersThreads = (Array.isArray(data.reviewThreads) ? data.reviewThreads : []).filter((thread) => {
+    const first = thread?.comments?.[0];
+    return first ? isOther(first.authorLogin, first.authorName) : false;
+  });
   const deletions = toLines(data.deletions);
 
   return {
@@ -235,6 +288,10 @@ export const measurePrReview = (entry: PrEntry, getPreferredActorKey: GetPreferr
     reviewerKeys: [...new Set(reviews.map((review) => getPreferredActorKey(review?.authorLogin, review?.authorName)))],
     readyAt,
     byReviewer: reviewsByReviewer(reviews, getPreferredActorKey),
+    reviewRounds,
+    commentsReceived,
+    threads: othersThreads.length,
+    resolvedThreads: othersThreads.filter((thread) => thread?.isResolved === true).length,
   };
 };
 
@@ -298,6 +355,9 @@ export const buildAuthorStats = (
   const sizes = valuesOf(mine, (m) => m.lines);
   const reviewed = mine.filter((m) => m.reviewed);
   const teamReviewed = all.filter((m) => m.reviewed);
+  const rounds = valuesOf(mine, (m) => m.reviewRounds);
+  const sum = (measured: PrReviewMeasures[], pick: (m: PrReviewMeasures) => number) => measured.reduce((total, m) => total + pick(m), 0);
+  const teamThreads = sum(all, (m) => m.threads);
 
   // Their reviews of other people's PRs.
   const givenOn = inRange.filter(({ measures }) => measures.authorKey !== authorKey && measures.byReviewer[authorKey]);
@@ -348,18 +408,30 @@ export const buildAuthorStats = (
     changesRequestedPrs: reviewed.filter((m) => m.changesRequested).length,
     reviewedPrs: reviewed.length,
     topReviewers,
+    reviewRounds: median(rounds),
+    multiRoundPrs: rounds.filter((count) => count > 1).length,
+    commentsReceived: sum(mine, (m) => m.commentsReceived),
+    commentsPerPr: median(mine.map((m) => m.commentsReceived)),
+    threads: sum(mine, (m) => m.threads),
+    resolvedThreads: sum(mine, (m) => m.resolvedThreads),
     p90: { firstReviewMs: percentile90(firstReviewTimes), mergeMs: percentile90(mergeTimes), size: percentile90(sizes) },
     sources: {
       firstReview: sourcesOf((m) => m.firstReviewMs),
       merge: sourcesOf((m) => m.mergeMs),
       size: sourcesOf((m) => m.lines),
       changesRequested: sourcesOf((m) => (m.changesRequested ? 1 : null)),
+      reviewRounds: sourcesOf((m) => m.reviewRounds),
+      comments: sourcesOf((m) => (m.commentsReceived > 0 ? m.commentsReceived : null)),
+      threads: sourcesOf((m) => (m.threads > 0 ? m.threads - m.resolvedThreads : null)),
     },
     team: {
       firstReviewMs: median(valuesOf(all, (m) => m.firstReviewMs)),
       mergeMs: median(valuesOf(all, (m) => m.mergeMs)),
       size: median(valuesOf(all, (m) => m.lines)),
       changesRequestedShare: share(teamReviewed.filter((m) => m.changesRequested).length, teamReviewed.length),
+      reviewRounds: median(valuesOf(all, (m) => m.reviewRounds)),
+      commentsReceived: median(all.map((m) => m.commentsReceived)),
+      resolvedShare: share(sum(all, (m) => m.resolvedThreads), teamThreads),
     },
     given: {
       prs: givenOn.length,
