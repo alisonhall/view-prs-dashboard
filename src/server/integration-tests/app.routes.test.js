@@ -17,7 +17,10 @@ appModule.runViewPrsScript = async (args, _maxBufferBytes, _options) => {
 // shell out to the real backfill-missing-bg.sh script. Output shaped to
 // match what parseBackfillCommandOutput (app.js) actually looks for, so
 // the route tests below still see a real-looking running/summary/pid.
-appModule.runViewPrsShellScript = async (_scriptName, scriptArgs) => {
+// The last call's options (env), for the review request times flag.
+let lastShellScriptOptions = null;
+appModule.runViewPrsShellScript = async (_scriptName, scriptArgs, _maxBuffer, options) => {
+  lastShellScriptOptions = options || null;
   const action = Array.isArray(scriptArgs) ? scriptArgs[0] : scriptArgs;
   const stdout =
     action === "start"
@@ -1292,6 +1295,24 @@ describe("route behavior", () => {
     expect(response.status).toBe(200);
     expect(payload.ok).toBe(true);
     expect(String(payload.summary || "").length).toBeGreaterThan(0);
+  });
+
+  test("POST /backfill/start with reviewRequestTimes adds --review-request-times to the backfill's extra args; without it, nothing extra", async () => {
+    const previous = process.env.BACKFILL_EXTRA_ARGS;
+    try {
+      delete process.env.BACKFILL_EXTRA_ARGS;
+      await postJson(server, "/backfill/start", { reviewRequestTimes: true });
+      expect(lastShellScriptOptions?.env).toEqual({ BACKFILL_EXTRA_ARGS: "--review-request-times" });
+      await postJson(server, "/backfill/start", {});
+      expect(lastShellScriptOptions?.env).toBeUndefined();
+      // Extra args already set for the backfill are kept.
+      process.env.BACKFILL_EXTRA_ARGS = "--repo owner/repo";
+      await postJson(server, "/backfill/start", { reviewRequestTimes: true });
+      expect(lastShellScriptOptions?.env).toEqual({ BACKFILL_EXTRA_ARGS: "--repo owner/repo --review-request-times" });
+    } finally {
+      if (previous === undefined) delete process.env.BACKFILL_EXTRA_ARGS;
+      else process.env.BACKFILL_EXTRA_ARGS = previous;
+    }
   });
 
   test("stops backfill when POST /backfill/stop is requested", async () => {

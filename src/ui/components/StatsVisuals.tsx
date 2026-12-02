@@ -15,6 +15,8 @@
 
 import { GraphCard } from './GraphCard';
 import { ReviewerActivityChart } from './ReviewerActivityChart';
+import { ReviewMatrixCard } from './ReviewMatrixCard';
+import { ReviewResponseCard } from './ReviewResponseCard';
 import { createPrFormattingHelpers } from '../helpers/pr-formatting.helpers.ts';
 import { useReviewStats } from '../state/ReviewStatsContext';
 import { asArray } from '../helpers/pr-as-array.helpers.ts';
@@ -127,6 +129,8 @@ export function StatsVisuals({ stats, rows = [], actorsMap = {} }: StatsVisualsP
         items={topUsefulness}
         onHeaderClick={() => setSortBy('usefulnessSignals')}
       />
+      <ReviewResponseCard rows={rows} actorsMap={actorsMap} />
+      <ReviewMatrixCard rows={rows} actorsMap={actorsMap} />
       <ReviewerActivityChart
         chartData={reviewerCommentsDataSorted}
         titleOverride="Comments and reviews over time per author"

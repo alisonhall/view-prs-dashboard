@@ -13,6 +13,7 @@ import {
   createPrReviewStatsDateBucketingHelpers,
   type StatsDateRange,
 } from '../helpers/pr-review-stats-date-bucketing.helpers.ts';
+import { previousStatsPeriod } from '../helpers/stats-period.helpers.ts';
 
 const { toCount } = createPrFormattingHelpers();
 const { formatTitleWithIcons } = createPrStatusDisplayHelpers();
@@ -86,6 +87,24 @@ export function ReviewStatsProvider({ children }: { children?: ReactNode }) {
         .reviewerRows.map(({ login, name }) => ({ login, name: String(name || login) }))
         .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
 
+    // The same stats for the range of the same length just before.
+    const buildPreviousPeriodStats = (rows: Iterable<PrEntry>, actorsMap: ActorsMap = {}) => {
+      const period = previousStatsPeriod(getNormalizedStatsDateRange());
+      if (!period) return null;
+      const { buildReviewerStats: buildPreviousStats } = createPrReviewStatsAggregationHelpers({
+        toCount,
+        asArray,
+        getNormalizedStatsDateRange: () => period.range,
+        normalizeActorLogin,
+        getPreferredActorKey,
+        formatTitleWithIcons,
+        isWithinStatsDateRange,
+        resolveActorDisplayName,
+        statsViewState,
+      });
+      return { stats: buildPreviousStats(rows, actorsMap), period };
+    };
+
     const pickedReviewers = new Set(asArray(statsViewState?.reviewers).map((login) => String(login || '').trim()).filter(Boolean));
     const isIncludedReviewer = (login: string) => pickedReviewers.size === 0 || pickedReviewers.has(login);
 
@@ -120,6 +139,7 @@ export function ReviewStatsProvider({ children }: { children?: ReactNode }) {
       bucketTimelineChartData,
       aggregateReviewerCommentsTimeline,
       aggregateReviewerApprovalsTimeline,
+      buildPreviousPeriodStats,
     };
   }, [statsViewState, setStatsViewState, normalizeActorLogin, getPreferredActorKey, resolveActorDisplayName]);
 

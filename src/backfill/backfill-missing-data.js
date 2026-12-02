@@ -53,6 +53,7 @@ const buildDefaultOptions = () => ({
   dryRun: false,
   repo: "",
   maxAgeDays: 0,
+  reviewRequestDays: 0,
 });
 
 const getSectionPriority = (sectionRaw) => {
@@ -133,6 +134,19 @@ const parseArgs = (argv, defaults = buildDefaultOptions()) => {
       i += 1;
       continue;
     }
+    // Rows opened (or, without that, merged, closed or changed) in the
+    // last N days (default 180) without when each
+    // review was asked for (reviewRequestTimes): refetched for them.
+    if (arg === "--review-request-times") {
+      const next = argv[i + 1];
+      if (next !== undefined && /^\d+$/.test(next)) {
+        options.reviewRequestDays = Number(next);
+        i += 1;
+      } else {
+        options.reviewRequestDays = 180;
+      }
+      continue;
+    }
     if (arg === "-h" || arg === "--help") {
       console.log(`Usage: node backfill-missing-data.js [options]
 
@@ -150,6 +164,10 @@ Options:
   --jobs <n>               Pass through to check-open-pr-updates.sh --jobs (default: 1)
   --concurrency <n>        Number of PR refresh workers to run in parallel (default: 2)
   --max-age-days <days>    Also refresh rows older than this age in days (default: 0 disabled)
+  --review-request-times [days]
+                           Also refresh rows opened in the last <days> (default: 180)
+                           that don't yet say when each review was asked for, for
+                           Review stats' response times
   --schema <path>          Override schema file path
   --data <path>            Override data file path
   --user-state <path>      Override user state file path
@@ -173,6 +191,9 @@ Options:
   if (!Number.isInteger(options.concurrency) || options.concurrency < 1) {
     throw new Error(`Invalid --concurrency value: ${options.concurrency}`);
   }
+  if (!Number.isInteger(options.reviewRequestDays) || options.reviewRequestDays < 0) {
+    throw new Error(`Invalid --review-request-times value: ${options.reviewRequestDays}`);
+  }
   if (!Number.isFinite(options.maxAgeDays) || options.maxAgeDays < 0) {
     throw new Error(`Invalid --max-age-days value: ${options.maxAgeDays}`);
   }
@@ -185,8 +206,10 @@ const collectBackfillCandidates = ({
   validateEntry,
   repo = "",
   maxAgeDays = 0,
+  reviewRequestDays = 0,
   nowMs = Date.now(),
 }) => {
+  const requestCutoffMs = reviewRequestDays > 0 ? nowMs - reviewRequestDays * 24 * 60 * 60 * 1000 : 0;
   const cutoffMs =
     maxAgeDays > 0 ? nowMs - maxAgeDays * 24 * 60 * 60 * 1000 : 0;
 
@@ -220,6 +243,16 @@ const collectBackfillCandidates = ({
       const updatedAtMs = Date.parse(updatedAt);
       if (!Number.isFinite(updatedAtMs) || updatedAtMs < cutoffMs) {
         reasons.push(`age>${maxAgeDays}d`);
+      }
+    }
+
+    if (requestCutoffMs > 0 && isObject(entry.data) && !Array.isArray(entry.data.reviewRequestTimes)) {
+      // Rows saved before 2026-11-13 have no createdAt: when it merged,
+      // closed or last changed instead (each is at or after its opening).
+      const { createdAt, mergedAt, closedAt, sourceUpdatedAt } = entry.data;
+      const openedAtMs = Date.parse(String(createdAt || mergedAt || closedAt || sourceUpdatedAt || ""));
+      if (Number.isFinite(openedAtMs) && openedAtMs >= requestCutoffMs) {
+        reasons.push("missing:reviewRequestTimes");
       }
     }
 
@@ -604,6 +637,7 @@ const main = async () => {
     validateEntry,
     repo: options.repo,
     maxAgeDays: options.maxAgeDays,
+    reviewRequestDays: options.reviewRequestDays,
   });
 
   console.log(

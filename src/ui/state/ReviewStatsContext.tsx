@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react';
+import type { PreviousStatsPeriod } from '../helpers/stats-period.helpers.ts';
 import { createPrReviewStatsAggregationHelpers } from '../helpers/pr-review-stats-aggregation.helpers.ts';
 import {
   createPrReviewStatsTimelineHelpers,
@@ -42,6 +43,12 @@ export interface ReviewStatsValue {
   bucketTimelineChartData: DateBucketingHelpers['bucketTimelineChartData'];
   aggregateReviewerCommentsTimeline: TimelineHelpers['aggregateReviewerCommentsTimeline'];
   aggregateReviewerApprovalsTimeline: TimelineHelpers['aggregateReviewerApprovalsTimeline'];
+  // The stats for the range of the same length just before the dates (the
+  // cards' change since then); null without a start date.
+  buildPreviousPeriodStats: (
+    rows: Iterable<PrEntry>,
+    actorsMap?: ActorsMap,
+  ) => { stats: ReturnType<AggregationHelpers['buildReviewerStats']>; period: PreviousStatsPeriod } | null;
 }
 
 // The trend note under the reviewer activity chart, shared by the default
@@ -83,6 +90,7 @@ const buildDefaultReviewStats = (): ReviewStatsValue => {
     bucketTimelineChartData,
     aggregateReviewerCommentsTimeline,
     aggregateReviewerApprovalsTimeline,
+    buildPreviousPeriodStats: () => null,
   };
 };
 

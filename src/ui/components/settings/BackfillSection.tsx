@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Button } from '../ui/Button';
 import { BackfillBadges } from '../BackfillBadges';
 import { useBackfillStatus } from '../../state/BackfillStatusContext';
@@ -18,6 +19,8 @@ export function BackfillSection() {
   const { backfillBadges, backfillButtonState, backfillDetailsText, backfillLogText, backfillLogUpdateTick } = useBackfillStatus();
   const { handleBackfillAction, refreshBackfillStatus, refreshBackfillLogTail, triggerBackfillTabLoad } = useBackfillActions();
   useBackfillAutoRefresh(triggerBackfillTabLoad);
+  // Off by default: each such PR is a full refresh, so it's for a one-off run.
+  const [reviewRequestTimes, setReviewRequestTimes] = useState(false);
 
   return (
     <div className="settings-section">
@@ -29,8 +32,16 @@ export function BackfillSection() {
         <div id="backfill-badges" className="scheduler-badges" role="group" aria-label="Backfill status badges">
           <BackfillBadges badges={backfillBadges.badges} />
         </div>
+        <label className="settings-check">
+          <input type="checkbox" checked={reviewRequestTimes} onChange={(event) => setReviewRequestTimes(event.target.checked)} />
+          Also fill in review request times (PRs from the last 180 days), for Review stats&apos; response times
+        </label>
         <div className="settings-actions">
-          <Button id="backfill-start-btn" disabled={backfillButtonState.startDisabled} onClick={() => handleBackfillAction('start')}>
+          <Button
+            id="backfill-start-btn"
+            disabled={backfillButtonState.startDisabled}
+            onClick={() => handleBackfillAction('start', { reviewRequestTimes })}
+          >
             Start backfill
           </Button>
           <Button id="backfill-stop-btn" disabled={backfillButtonState.stopDisabled} onClick={() => handleBackfillAction('stop')}>

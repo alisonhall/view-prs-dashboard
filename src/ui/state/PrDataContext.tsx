@@ -13,6 +13,10 @@ export interface ReviewStatsViewState extends StatsViewState {
   // The date filter inputs ("YYYY-MM-DD", or "" when unset).
   startDate?: string;
   endDate?: string;
+  // Trivial PRs left out of Review stats and the Authors view's stats
+  // (useStatsSkip): under this many lines changed, or with these labels.
+  skipUnderLines?: number;
+  skipLabels?: string[];
 }
 
 export interface PrDataState {

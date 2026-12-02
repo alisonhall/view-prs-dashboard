@@ -191,6 +191,18 @@
         "readyForReviewAt": {
           "$ref": "#/$defs/isoDateTimeOrEmpty"
         },
+        "reviewRequestTimes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["login", "requestedAt"],
+            "properties": {
+              "login": { "type": "string" },
+              "requestedAt": { "$ref": "#/$defs/isoDateTime" }
+            }
+          }
+        },
         "sourceUpdatedAt": {
           "$ref": "#/$defs/isoDateTimeOrEmpty"
         },

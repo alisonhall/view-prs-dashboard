@@ -37,25 +37,19 @@ import { ThemeProvider } from './state/ThemeProvider';
 import { PrSectionPreferencesProvider } from './state/PrSectionPreferencesProvider';
 import { LocalBranchesProvider } from './state/LocalBranchesContext';
 import type { ReviewStatsViewState } from './state/PrDataContext';
-
-// The Review stats date range starts 3 months back from today (a
-// <input type="date"> value); PrDataProvider's statsViewState owns it.
-const getDefaultStatsStartDate = () => {
-  const now = new Date();
-  const shifted = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 3, now.getUTCDate()));
-  const year = shifted.getUTCFullYear();
-  const month = String(shifted.getUTCMonth() + 1).padStart(2, '0');
-  const day = String(shifted.getUTCDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-};
+import { initialStatsRangeDates } from './state/useStatsRange';
+import { initialStatsSkip } from './state/useStatsSkip';
 
 const DEFAULT_STATS_VIEW_STATE: ReviewStatsViewState = {
   sortBy: 'riskyApprovals',
   filterMode: 'all',
   topN: 12,
   minComments: 0,
-  startDate: getDefaultStatsStartDate(),
-  endDate: '',
+  // The range Review stats and Authors share: the last 90 days, or all
+  // time if that was the last choice (useStatsRange).
+  ...initialStatsRangeDates(),
+  // The trivial PRs left out of the stats, as last chosen (useStatsSkip).
+  ...initialStatsSkip(),
 };
 
 /**

@@ -27,6 +27,9 @@ import { useActorIdentity } from '../state/ActorIdentityContext';
 import { usePrData } from '../state/PrDataContext';
 import { useIsTabPanelVisible } from '../state/useIsTabPanelVisible';
 import { MultiSelectDropdown } from './ui/MultiSelectDropdown';
+import { StatsSkipControls } from './StatsSkipControls';
+import { StatsRangeChips } from './StatsRangeChips';
+import { STATS_RANGE_PRESET_DAYS, useStatsRange } from '../state/useStatsRange';
 import type { ReviewStatsViewState } from '../state/PrDataContext';
 import { NON_CREDENTIAL_INPUT_PROPS } from '../helpers/form-parsing.helpers.ts';
 
@@ -67,6 +70,8 @@ export function ReviewStatsControls() {
   const { statsViewState, setStatsViewState, listReviewers } = useReviewStats();
   const [state, setState] = useState(statsViewState);
   const { payload } = usePrData();
+  // Last 30 or 90 days, or All time: the range Authors shares.
+  const range = useStatsRange();
   const isVisible = useIsTabPanelVisible('tab-panel-review-stats');
 
   // Reviewers' options: everyone with activity in the dates, by name
@@ -178,6 +183,10 @@ export function ReviewStatsControls() {
         />
       </label>
 
+      <div className="stats-range-presets">
+        <StatsRangeChips range={range} label="Dates" presets={STATS_RANGE_PRESET_DAYS} />
+      </div>
+
       <label className="ui-field">
         Start date
         <input
@@ -199,6 +208,8 @@ export function ReviewStatsControls() {
           onChange={(e) => commit({ endDate: String(e.target.value || '').trim() })}
         />
       </label>
+
+      <StatsSkipControls idPrefix="review-stats" />
 
       {/* Last, so its list opening in place pushes nothing after it down
           (the toolbar wraps). Not a .ui-field: its styles would reach the

@@ -11,22 +11,21 @@ import {
 } from './review-stats-columns.helpers';
 
 describe('review-stats-columns.helpers', () => {
-  test('the least used columns start hidden: Thread comments, Resolved thread comments and Sources', () => {
+  test('the least used columns start hidden: Thread comments and Resolved thread comments', () => {
     expect(REVIEW_STATS_COLUMN_CATALOG.filter((entry) => !entry.defaultShown).map((entry) => entry.label)).toEqual([
       'Thread comments',
       'Resolved thread comments',
-      'Sources',
     ]);
     expect(isReviewStatsColumnShown({}, 'comments')).toBe(true);
-    expect(isReviewStatsColumnShown({}, 'sources')).toBe(false);
-    expect(isReviewStatsColumnShown({ sources: true, comments: false }, 'sources')).toBe(true);
-    expect(isReviewStatsColumnShown({ sources: true, comments: false }, 'comments')).toBe(false);
+    expect(isReviewStatsColumnShown({}, 'resolvedThreadComments')).toBe(false);
+    expect(isReviewStatsColumnShown({ resolvedThreadComments: true, comments: false }, 'resolvedThreadComments')).toBe(true);
+    expect(isReviewStatsColumnShown({ resolvedThreadComments: true, comments: false }, 'comments')).toBe(false);
   });
 
   test('normalizing keeps known columns, booleans only, and only what differs from the defaults', () => {
     expect(
-      normalizeReviewStatsColumnChoices({ sources: true, comments: true, prCount: false, reviewer: false, unknown: true, reviews: 'no' }),
-    ).toEqual({ sources: true, prCount: false });
+      normalizeReviewStatsColumnChoices({ resolvedThreadComments: true, comments: true, prCount: false, reviewer: false, sources: true, reviews: 'no' }),
+    ).toEqual({ resolvedThreadComments: true, prCount: false });
     for (const value of [null, undefined, 'x', 3, ['sources']]) {
       expect(normalizeReviewStatsColumnChoices(value)).toEqual({});
     }
@@ -41,8 +40,8 @@ describe('review-stats-columns.helpers', () => {
   test('the browser copy round-trips; missing or malformed is no copy', () => {
     window.localStorage.clear();
     expect(readStoredReviewStatsColumnChoices()).toBeNull();
-    storeReviewStatsColumnChoices({ sources: true });
-    expect(readStoredReviewStatsColumnChoices()).toEqual({ sources: true });
+    storeReviewStatsColumnChoices({ threadComments: true });
+    expect(readStoredReviewStatsColumnChoices()).toEqual({ threadComments: true });
     window.localStorage.setItem(REVIEW_STATS_COLUMNS_STORAGE_KEY, '{not json');
     expect(readStoredReviewStatsColumnChoices()).toBeNull();
   });

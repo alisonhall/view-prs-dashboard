@@ -57,6 +57,12 @@ describe("backfill-missing-data parseArgs", () => {
     expect(options.maxAgeDays).toBe(30);
   });
 
+  test("--review-request-times takes days, 180 when not given", () => {
+    expect(parseArgs(["--review-request-times"]).reviewRequestDays).toBe(180);
+    expect(parseArgs(["--review-request-times", "90", "--dry-run"])).toMatchObject({ reviewRequestDays: 90, dryRun: true });
+    expect(parseArgs([]).reviewRequestDays).toBe(0);
+  });
+
   test("throws on unknown argument", () => {
     expect(() => parseArgs(["--unexpected"])).toThrow(
       "Unknown argument: --unexpected",
@@ -113,6 +119,25 @@ describe("backfill-missing-data candidate selection", () => {
         expect.stringContaining("schema:/data/metrics must be object"),
       ]),
     );
+  });
+
+  test("with review request times asked for: recent rows that don't have them yet", () => {
+    const validateEntry = makeValidateEntryStub();
+    const row = (createdAt, extra = {}) => ({ repo: "owner/repo", section: "merged", updatedAt: "2026-05-27T00:00:00Z", data: { createdAt, ...extra } });
+    const byPrNumber = {
+      1: row("2026-05-01T00:00:00Z"),
+      2: row("2026-05-01T00:00:00Z", { reviewRequestTimes: [] }),
+      3: row("2025-01-01T00:00:00Z"),
+      // Saved before rows kept createdAt: when it merged.
+      4: { repo: "owner/repo", section: "merged", updatedAt: "2026-05-27T00:00:00Z", data: { mergedAt: "2026-05-02T00:00:00Z" } },
+    };
+    const nowMs = Date.parse("2026-05-27T00:00:00Z");
+    const candidates = collectBackfillCandidates({ byPrNumber, validateEntry, reviewRequestDays: 180, nowMs });
+    expect(candidates.map((item) => [item.prNumber, item.reasons]).sort()).toEqual([
+      ["1", ["missing:reviewRequestTimes"]],
+      ["4", ["missing:reviewRequestTimes"]],
+    ]);
+    expect(collectBackfillCandidates({ byPrNumber, validateEntry, nowMs })).toEqual([]);
   });
 
   test("returns empty when no entries match", () => {

@@ -167,6 +167,18 @@ describe("pr backfill action helpers", () => {
   // shapes had coverage - the thrown-error catch branch, the finally
   // block's own inner try/catch, and the "stop" action's branching were
   // all untested.
+  test("handleBackfillAction asks for review request times only when starting with them", async () => {
+    const deps = createDeps({
+      postJson: jest.fn(async () => ({ response: { ok: true }, result: { ok: true, summary: "started" } })),
+      fetch: jest.fn(async () => ({ ok: true, json: async () => ({ ok: true, running: false }) })),
+    });
+    const helpers = createPrBackfillActionHelpers(deps);
+    await helpers.handleBackfillAction("start", { reviewRequestTimes: true });
+    expect(deps.postJson).toHaveBeenLastCalledWith("/view-prs/backfill/start", { reviewRequestTimes: true });
+    await helpers.handleBackfillAction("start");
+    expect(deps.postJson).toHaveBeenLastCalledWith("/view-prs/backfill/start", {});
+  });
+
   test("handleBackfillAction surfaces a thrown error (postJson rejects), not just a resolved failure shape", async () => {
     const deps = createDeps({
       postJson: jest.fn(async () => {

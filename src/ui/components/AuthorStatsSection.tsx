@@ -10,6 +10,9 @@
  * - "Show PRs" lists the PRs behind the number, longest wait (or biggest)
  *   first, each with its value and View in table.
  * - Under a median, the slowest 1 in 10 once there are 5 or more PRs.
+ * - Review rounds (a new round after each push that follows a review),
+ *   comments received (median per PR) and the share of review threads
+ *   resolved, each with the team's and the PRs behind it.
  * - "Their reviews of others": how many PRs they reviewed, how soon they
  *   first responded, how those reviews ended, and whose PRs they review most.
  * - "Over time": their PRs by the month opened; "By size": how long small,
@@ -23,23 +26,23 @@
  * @module components/AuthorStatsSection
  */
 
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { usePrData } from '../state/PrDataContext';
 import { useActorIdentity } from '../state/ActorIdentityContext';
 import {
-  AUTHOR_STATS_RANGE_DAYS,
-  authorStatsRangeStart,
   buildAuthorStats,
   formatWait,
   type AuthorReviewerCount,
   type AuthorStatSource,
-  type AuthorStatsRange,
 } from '../helpers/author-stats.helpers.ts';
 import { AuthorPrLinkRow, authorPrRowKey } from './AuthorPrLinkRow';
 import { createPrUserInitialsHelpers } from '../helpers/pr-user-initials.helpers.ts';
 import { AuthorLink } from './AuthorLink';
 import { Avatar } from './ui/Avatar';
-import { Chip, ChipGroup } from './ui/Chip';
+import { useStatsRange } from '../state/useStatsRange';
+import { useStatsSkip } from '../state/useStatsSkip';
+import { useTabState } from '../state/TabStateContext';
+import { StatsRangeChips } from './StatsRangeChips';
 import { Tooltip } from './ui/Tooltip';
 
 const { getUserInitials } = createPrUserInitialsHelpers();
@@ -47,24 +50,11 @@ const { getUserInitials } = createPrUserInitialsHelpers();
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const formatLines = (lines: number) => `${Math.round(lines).toLocaleString()} lines`;
 const formatShare = (part: number) => `${Math.round(part * 100)}%`;
+// "2", "1.5": medians of counts.
+const formatCount = (value: number) => String(Math.round(value * 10) / 10);
 
-export const AUTHOR_STATS_RANGE_STORAGE_KEY = 'view-prs.author-stats-range';
-
-const readStoredRange = (): AuthorStatsRange => {
-  try {
-    return window.localStorage.getItem(AUTHOR_STATS_RANGE_STORAGE_KEY) === 'all' ? 'all' : '90d';
-  } catch {
-    return '90d';
-  }
-};
-
-const storeRange = (range: AuthorStatsRange) => {
-  try {
-    window.localStorage.setItem(AUTHOR_STATS_RANGE_STORAGE_KEY, range);
-  } catch {
-    // Not kept (storage blocked): the choice still applies until a reload.
-  }
-};
+// The range Review stats and the Authors view share (useStatsRange).
+export { STATS_RANGE_STORAGE_KEY as AUTHOR_STATS_RANGE_STORAGE_KEY } from '../state/useStatsRange';
 
 export const AUTHOR_STATS_EXPLANATIONS = {
   firstReview:
@@ -72,6 +62,11 @@ export const AUTHOR_STATS_EXPLANATIONS = {
   merge: 'The median time from a PR being opened to it being merged, over their merged PRs.',
   size: 'The median lines added plus lines deleted, over their PRs whose size is known.',
   changesRequested: 'How many of their reviewed PRs had at least one "changes requested" review from a person.',
+  reviewRounds:
+    'How many rounds of review their reviewed PRs took (median): a new round starts with a review after they pushed commits since the last one. Reviews by bots are left out.',
+  commentsReceived:
+    'Comments other people left on their PRs (top-level and in review threads; bots left out): the median per PR, and in all.',
+  threadsResolved: 'Of the review threads other people started on their PRs, how many are resolved now.',
   reviewers: 'Who reviewed the most of their PRs (any review counts, once per PR; bots left out).',
   team: 'The same, worked out over every author\'s PRs in the range.',
   teamFirstResponse: "The same over every reviewer's first review of every PR in the range.",
@@ -246,10 +241,12 @@ const formatMonth = (month: string) => {
 };
 
 export function AuthorStatsSection() {
-  const { payload, selectedAuthorLogin } = usePrData();
+  const { payload, selectedAuthorLogin, setStatsViewState } = usePrData();
+  const { setActiveDataTab } = useTabState();
   const { getPreferredActorKey } = useActorIdentity();
-  const [range, setRange] = useState<AuthorStatsRange>(readStoredRange);
-  const rows = useMemo(() => Object.values(payload?.byPrNumber || {}), [payload]);
+  const range = useStatsRange();
+  const { keep } = useStatsSkip();
+  const rows = useMemo(() => keep(Object.values(payload?.byPrNumber || {})), [payload, keep]);
   // Any of their PRs, or a review of someone else's, stored at all.
   const hasAnything = useMemo(
     () =>
@@ -263,34 +260,31 @@ export function AuthorStatsSection() {
     [rows, selectedAuthorLogin, getPreferredActorKey],
   );
   const stats = useMemo(
-    () => buildAuthorStats(rows, selectedAuthorLogin, getPreferredActorKey, { since: authorStatsRangeStart(range, Date.now()) }),
-    [rows, selectedAuthorLogin, getPreferredActorKey, range],
+    () => buildAuthorStats(rows, selectedAuthorLogin, getPreferredActorKey, { since: range.since, until: range.until }),
+    [rows, selectedAuthorLogin, getPreferredActorKey, range.since, range.until],
   );
 
   if (!selectedAuthorLogin || !hasAnything) {
     return null;
   }
 
-  const pickRange = (next: AuthorStatsRange) => {
-    setRange(next);
-    storeRange(next);
-  };
   const { team, p90, given } = stats;
+  // Review stats with only them picked, in the same dates.
+  const showTheirReviewing = () => {
+    setStatsViewState({ reviewers: [selectedAuthorLogin] });
+    setActiveDataTab('review-stats');
+  };
   const changesShare = stats.reviewedPrs ? stats.changesRequestedPrs / stats.reviewedPrs : null;
-  const rangeWords = range === 'all' ? 'stored' : `opened in the last ${AUTHOR_STATS_RANGE_DAYS} days`;
+  const rangeWords = range.kind === 'all' ? 'stored' : `opened ${range.words}`;
 
   return (
     <section className="author-insights-section author-stats" aria-label="Stats">
       <div className="author-stats-heading">
         <h3>{stats.prs ? `Across their ${plural(stats.prs, 'PR')} ${rangeWords}` : `No PRs ${rangeWords}`}</h3>
-        <ChipGroup label="Time range">
-          <Chip pressed={range === '90d'} onClick={() => pickRange('90d')}>
-            Last {AUTHOR_STATS_RANGE_DAYS} days
-          </Chip>
-          <Chip pressed={range === 'all'} onClick={() => pickRange('all')}>
-            All time
-          </Chip>
-        </ChipGroup>
+        <StatsRangeChips range={range} />
+        <button type="button" className="ui-link-button author-stats-to-review" onClick={showTheirReviewing}>
+          Their reviewing in Review stats
+        </button>
       </div>
       {stats.prs > 0 && (
         <div className="stats-grid author-stats-grid">
@@ -332,6 +326,37 @@ export function AuthorStatsSection() {
             team={team.changesRequestedShare === null ? undefined : formatShare(team.changesRequestedShare)}
             sources={stats.sources.changesRequested}
             formatSource={() => ''}
+          />
+          <StatCard
+            label="Review rounds"
+            explanation={AUTHOR_STATS_EXPLANATIONS.reviewRounds}
+            value={stats.reviewRounds === null ? '-' : formatCount(stats.reviewRounds)}
+            detail={
+              stats.reviewedPrs
+                ? `median, over ${plural(stats.reviewedPrs, 'reviewed PR')}; ${stats.multiRoundPrs} took more than one`
+                : 'No reviewed PRs yet'
+            }
+            team={team.reviewRounds === null ? undefined : formatCount(team.reviewRounds)}
+            sources={stats.sources.reviewRounds}
+            formatSource={(value) => plural(value, 'round')}
+          />
+          <StatCard
+            label="Comments received"
+            explanation={AUTHOR_STATS_EXPLANATIONS.commentsReceived}
+            value={stats.commentsPerPr === null ? '-' : `${formatCount(stats.commentsPerPr)} per PR`}
+            detail={`median; ${plural(stats.commentsReceived, 'comment')} in all`}
+            team={team.commentsReceived === null ? undefined : `${formatCount(team.commentsReceived)} per PR`}
+            sources={stats.sources.comments}
+            formatSource={(value) => plural(value, 'comment')}
+          />
+          <StatCard
+            label="Threads resolved"
+            explanation={AUTHOR_STATS_EXPLANATIONS.threadsResolved}
+            value={stats.threads ? formatShare(stats.resolvedThreads / stats.threads) : '-'}
+            detail={stats.threads ? `${stats.resolvedThreads} of ${plural(stats.threads, 'thread')}` : 'No review threads yet'}
+            team={team.resolvedShare === null ? undefined : formatShare(team.resolvedShare)}
+            sources={stats.sources.threads}
+            formatSource={(value) => (value ? `${value} unresolved` : 'all resolved')}
           />
           <PeopleCard
             label="Reviewed most by"

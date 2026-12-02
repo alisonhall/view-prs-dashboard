@@ -4,9 +4,15 @@ const { render, screen, within, fireEvent } = require('@testing-library/react');
 require('@testing-library/jest-dom');
 const { AuthorStatsSection } = require('./AuthorStatsSection');
 const { PrDataProvider } = require('../state/PrDataProvider');
+const { initialStatsRangeDates } = require('../state/useStatsRange');
 const { StoredPrRepoNamesProvider } = require('../state/RowRepoNamesContext');
 const { OPEN_AUTHOR_EVENT } = require('../state/useOpenAuthor');
 const { AUTHOR_STATS_RANGE_STORAGE_KEY } = require('./AuthorStatsSection');
+const { TabStateContext } = require('../state/TabStateContext');
+const { StatsSkipControls } = require('./StatsSkipControls');
+const { STATS_SKIP_STORAGE_KEY } = require('../state/useStatsSkip');
+const { createPrDataProbe } = require('../test-fixtures/pr-data-probe');
+const prDataProbe = createPrDataProbe();
 
 const review = (authorLogin, submittedAt, state = 'COMMENTED') => ({ authorLogin, submittedAt, state });
 const ROWS = {
@@ -31,14 +37,18 @@ const ROWS = {
   'acme/web#2': { repo: 'acme/web', data: { authorLogin: 'hubot', reviews: [] } },
 };
 
-const renderSection = (selectedAuthorLogin, rows = ROWS) =>
+const renderSection = (selectedAuthorLogin, rows = ROWS, statsViewState = initialStatsRangeDates()) =>
   render(
-    <PrDataProvider initialPayload={{ actorsMap: { hubot: 'Hubot', mona: 'Mona Lisa' }, byPrNumber: rows }} initialSelectedAuthorLogin={selectedAuthorLogin}>
+    <PrDataProvider initialStatsViewState={statsViewState} initialPayload={{ actorsMap: { hubot: 'Hubot', mona: 'Mona Lisa' }, byPrNumber: rows }} initialSelectedAuthorLogin={selectedAuthorLogin}>
       <StoredPrRepoNamesProvider>
-        <AuthorStatsSection />
+        <TabStateContext.Provider value={{ activeDataTab: 'author-insights', setActiveDataTab }}>
+          <AuthorStatsSection />
+          <prDataProbe.PrDataProbe />
+        </TabStateContext.Provider>
       </StoredPrRepoNamesProvider>
     </PrDataProvider>,
   );
+const setActiveDataTab = jest.fn();
 
 const card = (name) => screen.getByRole('group', { name });
 
@@ -61,6 +71,35 @@ describe('AuthorStatsSection', () => {
     expect(card('Changes requested')).toHaveTextContent('50%1 of 2 reviewed PRs');
     const reviewers = within(card('Reviewed most by')).getAllByRole('listitem').map((item) => item.textContent);
     expect(reviewers).toEqual(['HUHubot2 PRs', 'MLMona Lisa1 PR']);
+  });
+
+  test('review rounds, comments received and threads resolved, each with the team figure', () => {
+    const rows = {
+      ...ROWS,
+      'acme/web#1': {
+        ...ROWS['acme/web#1'],
+        data: {
+          ...ROWS['acme/web#1'].data,
+          activityEvents: [{ type: 'commit', actor: 'octocat', occurredAt: '2026-07-01T12:00:00Z' }],
+          commentEvents: [
+            { actor: 'hubot', channel: 'thread', occurredAt: '2026-07-01T05:00:00Z' },
+            { actor: 'mona', channel: 'top-level', occurredAt: '2026-07-02T00:00:00Z' },
+            { actor: 'octocat', channel: 'thread', occurredAt: '2026-07-01T06:00:00Z' },
+          ],
+          reviewThreads: [
+            { isResolved: true, comments: [{ authorLogin: 'hubot' }] },
+            { isResolved: false, comments: [{ authorLogin: 'mona' }] },
+          ],
+        },
+      },
+    };
+    renderSection('octocat', rows);
+
+    // 2 rounds (hubot, a push, mona) and 1 round.
+    expect(card('Review rounds')).toHaveTextContent('1.5median, over 2 reviewed PRs; 1 took more than one');
+    expect(card('Comments received')).toHaveTextContent('1 per PRmedian; 2 comments in all');
+    expect(card('Threads resolved')).toHaveTextContent('50%1 of 2 threads');
+    expect(card('Threads resolved')).toHaveTextContent('Team: 50%');
   });
 
   test('a top reviewer opens on Authors', () => {
@@ -134,6 +173,46 @@ describe('AuthorStatsSection', () => {
     fireEvent.click(screen.getByRole('button', { name: 'All time' }));
     expect(screen.getByRole('heading', { name: 'Across their 3 PRs stored' })).toBeInTheDocument();
     expect(window.localStorage.getItem(AUTHOR_STATS_RANGE_STORAGE_KEY)).toBe('all');
+  });
+
+  test("shares Review stats' dates: other dates show as they are, and the PRs opened between them count", () => {
+    renderSection('octocat', ROWS, { startDate: '2026-07-04', endDate: '2026-07-31' });
+    expect(screen.getByRole('heading', { name: 'Across their 1 PR opened between Jul 4, 2026 and Jul 31, 2026' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Jul 4, 2026 to Jul 31, 2026' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'All time' }));
+    expect(prDataProbe.readStatsViewState()).toMatchObject({ startDate: '', endDate: '' });
+  });
+
+  test('leaves out trivial PRs: under the lines (a PR of unknown size stays), and says how many', () => {
+    window.localStorage.clear();
+    render(
+      <PrDataProvider initialStatsViewState={{}} initialPayload={{ byPrNumber: ROWS }} initialSelectedAuthorLogin="octocat">
+        <StoredPrRepoNamesProvider>
+          <StatsSkipControls idPrefix="test" />
+          <AuthorStatsSection />
+        </StoredPrRepoNamesProvider>
+      </PrDataProvider>,
+    );
+    expect(screen.getByRole('heading', { name: 'Across their 2 PRs stored' })).toBeInTheDocument();
+    const lines = screen.getByLabelText('Leave out PRs under (lines)');
+    fireEvent.change(lines, { target: { value: '41' } });
+    fireEvent.blur(lines);
+    expect(screen.getByRole('heading', { name: 'Across their 1 PR stored' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('1 PR left out');
+    expect(JSON.parse(window.localStorage.getItem(STATS_SKIP_STORAGE_KEY))).toEqual({ skipUnderLines: 41, skipLabels: [] });
+  });
+
+  test('a page left open past midnight still reads as the last 90 days', () => {
+    const yesterday = new Date(Date.now() - DAY - 89 * DAY).toISOString().slice(0, 10);
+    renderSection('octocat', ROWS, { startDate: yesterday, endDate: '' });
+    expect(screen.getByRole('button', { name: 'Last 90 days' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('links to their reviewing in Review stats: only them picked, there', () => {
+    renderSection('octocat', ROWS, {});
+    fireEvent.click(screen.getByRole('button', { name: 'Their reviewing in Review stats' }));
+    expect(prDataProbe.readStatsViewState().reviewers).toEqual(['octocat']);
+    expect(setActiveDataTab).toHaveBeenCalledWith('review-stats');
   });
 
   test('with no PRs in the range, says so beside the range switch', () => {

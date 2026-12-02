@@ -134,7 +134,9 @@ const createPrBackfillActionHelpers = (deps: PrBackfillActionDeps) => {
     return result;
   };
 
-  const handleBackfillAction = async (action: "start" | "stop"): Promise<void> => {
+  // reviewRequestTimes (start): also refresh recent rows without when each
+  // review was asked for (backfill-missing-data.js --review-request-times).
+  const handleBackfillAction = async (action: "start" | "stop", options: { reviewRequestTimes?: boolean } = {}): Promise<void> => {
     const actionLabel = action === "start" ? "Starting" : "Stopping";
     const finishActivity = beginRequestActivity("backfill");
     setIsBackfillActionPending(true);
@@ -153,7 +155,7 @@ const createPrBackfillActionHelpers = (deps: PrBackfillActionDeps) => {
     try {
       const { response, result } = await postJson(
         `/view-prs/backfill/${action}`,
-        {},
+        action === "start" && options.reviewRequestTimes ? { reviewRequestTimes: true } : {},
       );
       updateBackfillStatusFromPayload(result);
 

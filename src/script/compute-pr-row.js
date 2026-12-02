@@ -750,6 +750,8 @@ const computePrRow = (input) => {
     seenHead = null,
     // When the PR was last marked ready for review (a draft's), or "".
     readyForReviewAt: readyForReviewAtInput = "",
+    // When each reviewer was asked for a review: [{ login, requestedAt }].
+    reviewRequestEvents = null,
   } = input || {};
 
   const number = jqRaw(pr.number);
@@ -759,6 +761,12 @@ const computePrRow = (input) => {
   const closedAt = jqRaw(alt(pr.closedAt, ""));
   const createdAt = jqRaw(alt(pr.createdAt, ""));
   const readyForReviewAt = jqRaw(alt(readyForReviewAtInput, ""));
+  const reviewRequestTimes = Array.isArray(reviewRequestEvents)
+    ? reviewRequestEvents
+        .filter((request) => request && typeof request === "object" && typeof request.login === "string" && request.login !== "" && typeof request.requestedAt === "string" && request.requestedAt !== "")
+        .map((request) => ({ login: request.login, requestedAt: request.requestedAt }))
+        .sort((a, b) => a.requestedAt.localeCompare(b.requestedAt))
+    : null;
   const mergedByLogin = jqRaw(alt(pr.mergedBy?.login, ""));
   const sourceUpdatedAt = jqRaw(alt(pr.updatedAt, ""));
   const sourceBranch = jqRaw(alt(pr.headRefName, ""));
@@ -1092,6 +1100,10 @@ const computePrRow = (input) => {
     // A PR opened as a draft: when it was marked ready for review, so its
     // wait for a first review doesn't count its time as a draft.
     ...(readyForReviewAt ? { readyForReviewAt } : {}),
+    // When each reviewer was asked for a review, oldest first: for how
+    // long they take to respond (only on rows fetched since this was kept;
+    // [] when fetched with none, so a backfill knows the row has them).
+    ...(reviewRequestTimes ? { reviewRequestTimes } : {}),
     sourceUpdatedAt,
     sourceFingerprint,
     sourceBranch,
@@ -1177,6 +1189,7 @@ const readInputDir = (dir) => {
     viewedFilesStats: read("viewed-files.json", {}),
     pushes: read("pushes.json", []),
     readyForReviewAt: read("ready-for-review.json", ""),
+    reviewRequestEvents: read("review-requests.json", null),
   };
 };
 

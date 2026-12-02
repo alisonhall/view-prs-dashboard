@@ -145,7 +145,7 @@ describe('buildAuthorStats: sources, team and range', () => {
   test("the team's medians come from every author's PRs", () => {
     const { team } = buildAuthorStats(rows, 'ana', key);
     // Waits 1h, 5h, 9h, 20h; sizes 10, 50, 400.
-    expect(team).toEqual({ firstReviewMs: 7 * H, mergeMs: null, size: 50, changesRequestedShare: 0.5 });
+    expect(team).toMatchObject({ firstReviewMs: 7 * H, mergeMs: null, size: 50, changesRequestedShare: 0.5 });
   });
 
   test('with a start, only PRs opened since then count, for the author and the team', () => {
@@ -235,5 +235,51 @@ describe('buildAuthorStats: reviews given, months, sizes and the slowest 1 in 10
       pr(i + 1, { reviews: [review('bo', new Date(Date.parse('2026-07-01T00:00:00Z') + hours * H).toISOString())] }),
     );
     expect(buildAuthorStats(rows, 'ana', key).p90).toEqual({ firstReviewMs: 10 * H, mergeMs: null, size: null });
+  });
+});
+
+describe('buildAuthorStats: review rounds, comments received and threads resolved', () => {
+  const thread = (by: string, isResolved: boolean) => ({ isResolved, comments: [{ authorLogin: by }] });
+  const comment = (actor: string, channel = 'thread') => ({ actor, channel, occurredAt: '2026-07-01T03:00:00Z' });
+  const prs = [
+    // Reviewed, Ana pushed, reviewed again, pushed, reviewed: 3 rounds.
+    pr(1, {
+      reviews: [review('bo', '2026-07-01T02:00:00Z', 'CHANGES_REQUESTED'), review('cy', '2026-07-01T02:30:00Z'), review('bo', '2026-07-02T02:00:00Z'), review('bo', '2026-07-03T02:00:00Z', 'APPROVED')],
+      activityEvents: [
+        { type: 'commit', actor: 'ana', occurredAt: '2026-07-01T10:00:00Z' },
+        { type: 'commit', actor: 'bo', occurredAt: '2026-07-02T05:00:00Z' },
+        { type: 'commit', actor: 'ana', occurredAt: '2026-07-02T10:00:00Z' },
+      ],
+      commentEvents: [comment('bo'), comment('bo', 'top-level'), comment('ana'), comment('copilot'), comment('bo', 'review')],
+      reviewThreads: [thread('bo', true), thread('bo', false), thread('ana', false)],
+    }),
+    // One review: 1 round.
+    pr(2, { reviews: [review('cy', '2026-07-01T02:00:00Z', 'APPROVED')], commentEvents: [comment('cy')], reviewThreads: [thread('cy', true)] }),
+    // Not reviewed: no rounds, no comments.
+    pr(3, {}),
+    pr(4, { authorLogin: 'bo', reviews: [review('ana', '2026-07-01T02:00:00Z')], commentEvents: [comment('ana'), comment('ana'), comment('ana')], reviewThreads: [thread('ana', false)] }),
+  ];
+
+  test("rounds count a push between reviews; comments and threads are others' (bots and the author left out)", () => {
+    const stats = buildAuthorStats(prs, 'ana', key);
+    expect(stats).toMatchObject({
+      reviewRounds: 2,
+      multiRoundPrs: 1,
+      commentsReceived: 3,
+      commentsPerPr: 1,
+      threads: 3,
+      resolvedThreads: 2,
+    });
+    expect(stats.sources.reviewRounds.map((source) => [source.entry.prNumber, source.value])).toEqual([['1', 3], ['2', 1]]);
+    expect(stats.sources.comments.map((source) => [source.entry.prNumber, source.value])).toEqual([['1', 2], ['2', 1]]);
+    expect(stats.sources.threads.map((source) => [source.entry.prNumber, source.value])).toEqual([['1', 1], ['2', 0]]);
+  });
+
+  test("the team's are over every author's PRs", () => {
+    const { team } = buildAuthorStats(prs, 'ana', key);
+    expect(team.reviewRounds).toBe(1);
+    // 2, 1, 0 and 3 comments.
+    expect(team.commentsReceived).toBe(1.5);
+    expect(team.resolvedShare).toBe(2 / 4);
   });
 });
