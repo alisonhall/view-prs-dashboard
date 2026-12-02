@@ -221,6 +221,20 @@ describe("check-open-pr-updates shell helper behavior", () => {
     expect(computePrRow({ pr: { number: 1 }, viewedFilesStats: stats, readyForReviewAt: "" }).row).not.toHaveProperty("readyForReviewAt");
   });
 
+  test("when each reviewer was asked for a review goes on the row, oldest first; none when not fetched", () => {
+    const stats = { viewedFiles: 0, changedFiles: 0 };
+    const requests = [
+      { login: "dave", requestedAt: "2026-07-03T09:00:00Z" },
+      { login: "carol", requestedAt: "2026-07-02T09:00:00Z" },
+      { login: "", requestedAt: "2026-07-02T09:00:00Z" },
+    ];
+    expect(computePrRow({ pr: { number: 1 }, viewedFilesStats: stats, reviewRequestEvents: requests }).row.reviewRequestTimes).toEqual([
+      { login: "carol", requestedAt: "2026-07-02T09:00:00Z" },
+      { login: "dave", requestedAt: "2026-07-03T09:00:00Z" },
+    ]);
+    expect(computePrRow({ pr: { number: 1 }, viewedFilesStats: stats }).row).not.toHaveProperty("reviewRequestTimes");
+  });
+
   test("a row's source fingerprint is a versioned SHA-256 digest", () => {
     const { row } = computePrRow({ pr: { number: 1 }, viewedFilesStats: { changedFiles: 0, viewedFiles: 0 } });
     expect(row.sourceFingerprint).toMatch(/^fp:v2:sha256:[a-f0-9]{64}$/);
@@ -1624,7 +1638,8 @@ describe("a PR whose threads or details couldn't be fetched", () => {
     const threads = JSON.parse(fetchThreads(cacheDir, `printf '%s' '${threadsResponse}'`));
     expect(threads).toEqual([expect.objectContaining({ id: "t1", isResolved: false })]);
     // Beside the threads: when it was marked ready for review ("" when never).
-    expect(runShell(`ls -A "${cacheDir}"`)).toBe("5.json\n5.json.ready");
+    expect(runShell(`ls -A "${cacheDir}"`)).toBe("5.json\n5.json.ready\n5.json.requests");
+    expect(JSON.parse(runShell(`cat "${cacheDir}/5.json.requests"`))).toEqual([]);
     expect(JSON.parse(runShell(`cat "${cacheDir}/5.json.ready"`))).toBe("");
   });
 
@@ -1634,6 +1649,19 @@ describe("a PR whose threads or details couldn't be fetched", () => {
     withReady.data.repository.pullRequest.readyEvents = { nodes: [{ createdAt: "2026-07-02T09:00:00Z" }] };
     fetchThreads(cacheDir, `printf '%s' '${JSON.stringify(withReady)}'`);
     expect(JSON.parse(runShell(`cat "${cacheDir}/5.json.ready"`))).toBe("2026-07-02T09:00:00Z");
+  });
+
+  test("fetch_review_threads_json keeps when each person was asked for a review, for its row", () => {
+    const cacheDir = runShell("mktemp -d");
+    const withRequests = JSON.parse(threadsResponse);
+    withRequests.data.repository.pullRequest.requestEvents = {
+      nodes: [
+        { createdAt: "2026-07-02T09:00:00Z", requestedReviewer: { login: "carol" } },
+        { createdAt: "2026-07-02T10:00:00Z", requestedReviewer: {} },
+      ],
+    };
+    fetchThreads(cacheDir, `printf '%s' '${JSON.stringify(withRequests)}'`);
+    expect(JSON.parse(runShell(`cat "${cacheDir}/5.json.requests"`))).toEqual([{ login: "carol", requestedAt: "2026-07-02T09:00:00Z" }]);
   });
 
   const computeRow = ({ detail = `printf '%s' '{"comments":[],"reviews":[],"commits":[]}'`, threads = "printf '%s' '[]'" }) =>

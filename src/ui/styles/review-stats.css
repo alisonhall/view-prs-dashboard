@@ -537,3 +537,35 @@
   width: auto;
   table-layout: auto;
 }
+
+/* Response time and queue */
+.review-response-table {
+  border-collapse: collapse;
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.review-response-table th,
+.review-response-table td {
+  padding: var(--space-1) var(--space-3);
+  text-align: left;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.review-response-table thead th {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+}
+
+.review-response-queue td {
+  white-space: normal;
+  background: var(--color-accent-subtle);
+}
+
+.data-tab-panel .review-response-table {
+  width: auto;
+  min-width: 100%;
+  table-layout: auto;
+}

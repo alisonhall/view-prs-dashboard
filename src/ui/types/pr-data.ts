@@ -235,6 +235,8 @@ export interface PrData {
   createdAt?: string;
   // When a PR opened as a draft was last marked ready for review (ISO).
   readyForReviewAt?: string;
+  // When each reviewer was asked for a review, oldest first.
+  reviewRequestTimes?: Array<{ login: string; requestedAt: string }>;
   metrics?: PrMetrics;
   // Older data kept notes on the row itself; current data has them on the
   // entry (PrEntry.notes).

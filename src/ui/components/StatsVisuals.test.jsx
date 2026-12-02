@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 
-const { render, screen } = require('@testing-library/react');
+const { render, screen, fireEvent } = require('@testing-library/react');
 require('@testing-library/jest-dom');
 const { StatsVisuals } = require('./StatsVisuals');
 const { ReviewStatsContext, defaultReviewStats } = require('../state/ReviewStatsContext');
@@ -79,5 +79,27 @@ describe('StatsVisuals', () => {
     const grid = screen.getByRole('table', { name: 'Who reviews whom: PRs they reviewed or commented on' });
     expect(grid).toHaveTextContent('alex');
     expect(screen.getByTitle("alex on ana's PRs: 1 PRs they reviewed or commented on")).toHaveTextContent('1');
+  });
+
+  test('given open PRs that request reviews, when opening a count, then Response time and queue lists the PRs waiting on that reviewer', () => {
+    const rows = [
+      {
+        repo: 'acme/web',
+        prNumber: '7',
+        section: 'open',
+        data: {
+          number: '7',
+          title: 'Add search',
+          authorLogin: 'ana',
+          requestedReviewers: [{ login: 'alex' }],
+          reviewRequestTimes: [{ login: 'alex', requestedAt: '2026-07-01T00:00:00Z' }],
+        },
+      },
+    ];
+    renderVisuals({ stats: { reviewerRows: buildReviewerRows() }, rows });
+    const card = screen.getByRole('region', { name: 'Response time and queue' });
+    expect(card).toHaveTextContent('1 review request is waiting now');
+    fireEvent.click(screen.getByRole('button', { name: 'Waiting on alex: 1 PR. Show them' }));
+    expect(screen.getByRole('list', { name: 'Waiting on alex' })).toHaveTextContent('Add search');
   });
 });

@@ -1,0 +1,65 @@
+import { buildReviewResponse } from './review-response.helpers';
+
+const key = (login: unknown) => String(login || '').trim().toLowerCase();
+const deps = { normalizeActorLogin: key, getPreferredActorKey: key };
+const pr = (number: number, section: string, data: Record<string, unknown>) => ({
+  repo: 'acme/web',
+  prNumber: String(number),
+  section,
+  data: { number: String(number), authorLogin: 'ana', createdAt: '2026-07-01T00:00:00Z', ...data },
+});
+const HOUR = 60 * 60 * 1000;
+
+const rows = [
+  // Bo answers in 2h with a review; asked again later, answers in 1h with a comment.
+  pr(1, 'merged', {
+    reviewRequestTimes: [
+      { login: 'bo', requestedAt: '2026-07-01T08:00:00Z' },
+      { login: 'bo', requestedAt: '2026-07-01T09:00:00Z' },
+      { login: 'bo', requestedAt: '2026-07-03T08:00:00Z' },
+      { login: 'cy', requestedAt: '2026-07-01T08:00:00Z' },
+      { login: 'ana', requestedAt: '2026-07-01T08:00:00Z' },
+      { login: 'copilot', requestedAt: '2026-07-01T08:00:00Z' },
+    ],
+    reviews: [{ authorLogin: 'bo', submittedAt: '2026-07-01T10:00:00Z', state: 'COMMENTED' }],
+    commentEvents: [{ actor: 'bo', channel: 'thread', occurredAt: '2026-07-03T09:00:00Z' }],
+  }),
+  // Open and still requests Cy (asked) and Dee (never asked in the kept times).
+  pr(2, 'open', {
+    readyForReviewAt: '2026-07-04T00:00:00Z',
+    requestedReviewers: [{ login: 'cy' }, { login: 'dee' }, { login: 'ana' }],
+    reviewRequestTimes: [{ login: 'cy', requestedAt: '2026-07-05T00:00:00Z' }],
+  }),
+  // A draft's requests aren't waiting on anyone.
+  pr(3, 'draft', { requestedReviewers: [{ login: 'cy' }] }),
+];
+
+describe('buildReviewResponse', () => {
+  test('time to respond from the first ask, the asks never answered, and the queue now', () => {
+    const { reviewers, hasRequestTimes } = buildReviewResponse(rows, deps);
+    expect(hasRequestTimes).toBe(true);
+    expect(reviewers.map((reviewer) => reviewer.key)).toEqual(['cy', 'dee', 'bo']);
+    const bo = reviewers.find((reviewer) => reviewer.key === 'bo');
+    expect(bo).toMatchObject({ asked: 2, answered: 2, notAnswered: 0, responseMs: [2 * HOUR, HOUR], medianMs: 1.5 * HOUR, queue: [] });
+    const cy = reviewers.find((reviewer) => reviewer.key === 'cy');
+    // Asked on #1 (merged, never answered) and on #2 (still waiting).
+    expect(cy).toMatchObject({ asked: 2, answered: 0, notAnswered: 1, medianMs: null });
+    expect(cy?.queue.map((item) => [item.entry.prNumber, item.since])).toEqual([['2', '2026-07-05T00:00:00Z']]);
+    const dee = reviewers.find((reviewer) => reviewer.key === 'dee');
+    expect(dee?.queue.map((item) => item.since)).toEqual(['2026-07-04T00:00:00Z']);
+  });
+
+  test('only asks in the dates and the picked reviewers; the queue whatever the dates', () => {
+    const later = buildReviewResponse(rows, { ...deps, start: '2026-07-02T00:00:00Z' });
+    expect(later.reviewers.find((reviewer) => reviewer.key === 'bo')).toMatchObject({ asked: 1, responseMs: [HOUR] });
+    expect(later.reviewers.find((reviewer) => reviewer.key === 'dee')?.queue).toHaveLength(1);
+    const picked = buildReviewResponse(rows, { ...deps, isIncludedReviewer: (reviewer) => reviewer === 'bo' });
+    expect(picked.reviewers.map((reviewer) => reviewer.key)).toEqual(['bo']);
+  });
+
+  test('rows without request times still give the queue', () => {
+    const { reviewers, hasRequestTimes } = buildReviewResponse([pr(4, 'open', { requestedReviewers: [{ login: 'bo' }] })], deps);
+    expect(hasRequestTimes).toBe(false);
+    expect(reviewers).toEqual([expect.objectContaining({ key: 'bo', asked: 0, queue: [expect.objectContaining({ since: '2026-07-01T00:00:00Z' })] })]);
+  });
+});
