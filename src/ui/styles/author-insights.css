@@ -499,3 +499,175 @@
   margin-top: 2px;
   font-size: var(--font-size-sm);
 }
+
+/* One author / Compare authors, above the view's parts. */
+.authors-mode {
+  margin-bottom: var(--space-3);
+}
+
+/* Compare authors (AuthorCompareView). */
+.author-compare-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2) var(--space-4);
+}
+
+.author-compare-picker {
+  width: 260px;
+  max-width: 100%;
+}
+
+.author-compare-picked {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.author-compare-remove {
+  gap: 4px;
+}
+
+.author-compare-note {
+  margin: var(--space-3) 0 var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.author-compare-scroll {
+  border-bottom: 1px solid var(--color-border);
+}
+
+.author-compare-table td {
+  min-width: 6.5rem;
+}
+
+.author-compare-sort {
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.author-compare-sort:hover {
+  color: var(--color-accent-text);
+}
+
+.author-compare-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  white-space: nowrap;
+}
+
+.author-compare-cell {
+  display: grid;
+  gap: 3px;
+}
+
+.author-compare-value {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.author-compare-cell .author-stats-bar {
+  width: 100%;
+}
+
+.author-compare-detail {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  white-space: nowrap;
+}
+
+.author-compare-team th,
+.author-compare-team td {
+  background: var(--color-surface-inset);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.author-compare-charts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+@media (max-width: 720px) {
+  .author-compare-charts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.author-compare-trend {
+  grid-column: 1 / -1;
+}
+
+.author-compare-trend-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+/* A line per person over months (CompareTrendChart). */
+.compare-trend {
+  width: 100%;
+  margin-top: var(--space-2);
+  overflow: hidden;
+}
+
+.compare-trend-svg {
+  display: block;
+}
+
+.compare-trend-grid {
+  stroke: var(--color-border);
+}
+
+.compare-trend-axis {
+  fill: var(--color-text-muted);
+  font-size: 10px;
+}
+
+.compare-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.compare-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+
+.compare-legend-item[aria-pressed="true"] {
+  border-color: var(--color-border-selected);
+  background: var(--color-accent-subtle);
+  font-weight: 600;
+}
+
+.compare-legend-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}

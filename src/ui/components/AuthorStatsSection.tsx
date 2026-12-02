@@ -55,7 +55,7 @@ const formatCount = (value: number) => String(Math.round(value * 10) / 10);
 
 export const AUTHOR_STATS_RANGE_STORAGE_KEY = 'view-prs.author-stats-range';
 
-const readStoredRange = (): AuthorStatsRange => {
+export const readStoredRange = (): AuthorStatsRange => {
   try {
     return window.localStorage.getItem(AUTHOR_STATS_RANGE_STORAGE_KEY) === 'all' ? 'all' : '90d';
   } catch {
@@ -63,7 +63,7 @@ const readStoredRange = (): AuthorStatsRange => {
   }
 };
 
-const storeRange = (range: AuthorStatsRange) => {
+export const storeRange = (range: AuthorStatsRange) => {
   try {
     window.localStorage.setItem(AUTHOR_STATS_RANGE_STORAGE_KEY, range);
   } catch {
