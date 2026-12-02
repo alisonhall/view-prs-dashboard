@@ -36,6 +36,32 @@ const PAD_LEFT = 46;
 const PAD_RIGHT = 8;
 const PAD_TOP = 10;
 const PAD_BOTTOM = 34;
+const MIN_LINE_WIDTH = 320;
+// "Oct 1, 2025" from "2025-10-01".
+const formatDay = (value: string) => {
+  const date = new Date(`${value}T00:00:00Z`);
+  return Number.isNaN(date.getTime())
+    ? value
+    : date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+};
+
+// A date label's width on the time axis.
+const X_LABEL_WIDTH = 96;
+
+// Whole-number gridlines from 0 to at least maxValue, about 4 to 8 of
+// them, in steps of 1, 2 or 5 (times a power of ten).
+export const niceYTicks = (maxValue: number): number[] => {
+  const top = Math.max(1, Math.ceil(maxValue));
+  const rough = top / 5;
+  const magnitude = 10 ** Math.floor(Math.log10(Math.max(1, rough)));
+  const step = [1, 2, 5, 10].map((factor) => factor * magnitude).find((candidate) => candidate >= rough) ?? 10 * magnitude;
+  const ticks: number[] = [];
+  for (let value = 0; value < top + step; value += step) {
+    ticks.push(value);
+    if (value >= top) break;
+  }
+  return ticks;
+};
 
 export interface ReviewerActivityChartProps {
   chartData?: TimelineChartData | null;
@@ -70,28 +96,22 @@ export function ReviewerActivityChart({ chartData, titleOverride = '', subtitleO
 
   const targetGraphWidth = useMemo(() => {
     const viewportWidth = typeof window !== 'undefined' ? Math.max(360, window.innerWidth) : 1200;
-    return Math.max(620, Math.min(1200, viewportWidth - 140));
+    return Math.max(MIN_LINE_WIDTH, Math.min(1200, viewportWidth - 140));
   }, []);
 
-  const heatmapDateColWidth = useMemo(() => {
-    const heatmapGaps = (displayBuckets.length + 1) * 2;
-    const heatmapFixedCols = 120 + 52;
-    const heatmapInnerPadding = 16;
-    return Math.max(
-      12,
-      Math.min(18, Math.floor((targetGraphWidth - heatmapFixedCols - heatmapGaps - heatmapInnerPadding) / Math.max(1, displayBuckets.length))),
-    );
-  }, [displayBuckets.length, targetGraphWidth]);
-  const columnTemplate = `120px repeat(${displayBuckets.length}, ${heatmapDateColWidth}px) 52px`;
+  // The heatmap's day columns share the card's width (at least 22px each,
+  // scrolling sideways below that).
+  const columnTemplate = `120px repeat(${displayBuckets.length}, minmax(22px, 1fr)) 52px`;
 
   useEffect(() => {
     const container = lineContainerRef.current;
     if (!container) return undefined;
 
+    // The chart fits the card's width: every bucket of the range shows
+    // without scrolling (there are at most 31).
     const measure = (suggestedWidth: number) => {
       const measured = Math.round(suggestedWidth || container.clientWidth || 0);
-      const usable = Math.max(560, measured > 0 ? measured - 10 : targetGraphWidth);
-      return Math.max(usable, displayBuckets.length * 18);
+      return Math.max(MIN_LINE_WIDTH, measured > 0 ? measured - 2 : targetGraphWidth);
     };
 
     setLineWidth((previous) => {
@@ -117,12 +137,14 @@ export function ReviewerActivityChart({ chartData, titleOverride = '', subtitleO
   const lineWidthEffective = lineWidth || targetGraphWidth;
   const plotWidth = lineWidthEffective - PAD_LEFT - PAD_RIGHT;
   const plotHeight = LINE_HEIGHT - PAD_TOP - PAD_BOTTOM;
+  const yTicks = niceYTicks(maxValue);
+  const yTop = yTicks[yTicks.length - 1] ?? 1;
 
   const seriesCoords = displaySeries.map((series): Coord[] => {
     const points = series.points;
     return points.map((point, index) => ({
       x: PAD_LEFT + (points.length <= 1 ? 0 : (index / (points.length - 1)) * plotWidth),
-      y: PAD_TOP + (1 - point.value / Math.max(1, maxValue)) * plotHeight,
+      y: PAD_TOP + (1 - point.value / yTop) * plotHeight,
       point,
     }));
   });
@@ -147,10 +169,13 @@ export function ReviewerActivityChart({ chartData, titleOverride = '', subtitleO
       ? `Note: Cells represent multiple days: ${Math.max(...multiDayBuckets.map((bucket) => bucket.dayCount))} days`
       : 'Note: Each cell represents a single day.';
   const maxMultiDayCount = Math.max(...displayBuckets.map((bucket) => bucket.dayCount), 1);
+  const firstDay = displayBuckets[0]?.startDate ?? '';
+  const lastDay = displayBuckets[displayBuckets.length - 1]?.endDate ?? '';
+  const spanText = firstDay && lastDay && firstDay !== lastDay ? ` From ${formatDay(firstDay)} to ${formatDay(lastDay)}.` : '';
   const lineDisclaimer =
-    maxMultiDayCount > 1
-      ? `Note: Points represent multiple days: ${maxMultiDayCount} days`
-      : 'Note: Each point represents a single day.';
+    (maxMultiDayCount > 1
+      ? `Note: Each point is up to ${maxMultiDayCount} days, labelled with its first day.`
+      : 'Note: Each point represents a single day.') + spanText;
 
   let focusSummaryText = 'Click an author in the legend to highlight that line and row data.';
   if (selectedSeriesKey) {
@@ -162,7 +187,14 @@ export function ReviewerActivityChart({ chartData, titleOverride = '', subtitleO
     }
   }
 
-  const xTickCount = Math.min(8, Math.max(2, displayBuckets.length - 1));
+  // About one date label per 110px, at most 8, always the first and last
+  // buckets.
+  const xTickCount = Math.max(1, Math.min(8, displayBuckets.length - 1, Math.floor(plotWidth / 110)));
+  const xTickIndexes =
+    displayBuckets.length <= 1
+      ? [0]
+      : [...new Set(Array.from({ length: xTickCount + 1 }, (_, tick) => Math.round((tick / xTickCount) * (displayBuckets.length - 1))))];
+  const spansYears = new Set(displayBuckets.map((bucket) => bucket.year)).size > 1;
 
   return (
     <section className="stats-graph-card stats-graph-card-fullwidth">
@@ -202,7 +234,7 @@ export function ReviewerActivityChart({ chartData, titleOverride = '', subtitleO
                   textAlign: 'center',
                   fontWeight: 500,
                   color: 'var(--color-text-muted)',
-                  width: `${heatmapDateColWidth}px`,
+                  width: '100%',
                   height: '36px',
                   display: 'flex',
                   flexDirection: 'column',
@@ -242,7 +274,7 @@ export function ReviewerActivityChart({ chartData, titleOverride = '', subtitleO
                   {String(series.actor || 'unknown')}
                 </div>
                 {series.points.map((point, pointIndex) => {
-                  const cellStyle: CSSProperties = { width: `${heatmapDateColWidth}px`, height: '16px', borderRadius: '3px', border: '1px solid var(--color-border-strong)' };
+                  const cellStyle: CSSProperties = { width: '100%', height: '16px', borderRadius: '3px', border: '1px solid var(--color-border-strong)' };
                   if (point.value === 0) {
                     cellStyle.backgroundColor = 'var(--color-surface-inset)';
                   } else {
@@ -285,11 +317,10 @@ export function ReviewerActivityChart({ chartData, titleOverride = '', subtitleO
             overflow: 'hidden',
           }}
         >
-          {Array.from({ length: 9 }, (_, tick) => {
-            const ratio = tick / 8;
-            const y = PAD_TOP + plotHeight * ratio;
+          {yTicks.map((value, tick) => {
+            const y = PAD_TOP + plotHeight * (1 - value / yTop);
             return (
-              <React.Fragment key={`ytick-${tick}`}>
+              <React.Fragment key={`ytick-${value}`}>
                 <div
                   style={{
                     position: 'absolute',
@@ -311,7 +342,7 @@ export function ReviewerActivityChart({ chartData, titleOverride = '', subtitleO
                     textAlign: 'right',
                   }}
                 >
-                  {Math.round((1 - ratio) * maxValue)}
+                  {value}
                 </div>
               </React.Fragment>
             );
@@ -335,18 +366,35 @@ export function ReviewerActivityChart({ chartData, titleOverride = '', subtitleO
             Events
           </div>
 
-          {Array.from({ length: xTickCount + 1 }, (_, tick) => {
-            const idx = Math.round((tick / xTickCount) * (displayBuckets.length - 1));
+          {xTickIndexes.map((idx, tick) => {
             const x = PAD_LEFT + (displayBuckets.length <= 1 ? 0 : (idx / (displayBuckets.length - 1)) * plotWidth);
             const bucket = displayBuckets[idx];
+            const previousBucket = tick > 0 ? displayBuckets[xTickIndexes[tick - 1] ?? 0] : undefined;
+            // The year on the first date and wherever it changes.
+            const withYear = spansYears && (!previousBucket || previousBucket.year !== bucket?.year);
+            const label = bucket ? `${bucket.tickLabel}${withYear ? `, ${bucket.year}` : ''}` : '';
+            // The first and last labels sit inside the chart, not centred
+            // on their point, so neither end of the range is cut off.
+            const isFirst = tick === 0;
+            const isLast = tick === xTickIndexes.length - 1 && tick > 0;
+            const labelLeft = isFirst ? Math.max(2, x - 8) : isLast ? Math.min(lineWidthEffective - 2, x + 8) - X_LABEL_WIDTH : x - X_LABEL_WIDTH / 2;
             return (
               <React.Fragment key={`xtick-${tick}`}>
                 <div style={{ position: 'absolute', left: `${x}px`, top: `${PAD_TOP}px`, width: '1px', height: `${plotHeight}px`, backgroundColor: 'var(--color-border-subtle)' }} />
                 <div
                   title={String(bucket?.title || '')}
-                  style={{ position: 'absolute', left: `${x - 32}px`, top: `${PAD_TOP + plotHeight + 4}px`, width: '64px', textAlign: 'center', fontSize: '10px', color: 'var(--color-text-muted)' }}
+                  style={{
+                    position: 'absolute',
+                    left: `${labelLeft}px`,
+                    top: `${PAD_TOP + plotHeight + 4}px`,
+                    width: `${X_LABEL_WIDTH}px`,
+                    textAlign: isFirst ? 'left' : isLast ? 'right' : 'center',
+                    fontSize: '10px',
+                    color: 'var(--color-text-muted)',
+                    whiteSpace: 'nowrap',
+                  }}
                 >
-                  {String(bucket?.axisLabelWithTextMonth || bucket?.axisLabel || '')}
+                  {label}
                 </div>
               </React.Fragment>
             );

@@ -39,6 +39,10 @@ export interface TimelineBucket {
   title: string;
   axisLabel: string;
   axisLabelWithTextMonth: string;
+  // The bucket's first day as "Oct 1", and its year, for the line chart's
+  // date axis (which adds the year where it changes).
+  tickLabel: string;
+  year: string;
 }
 
 export interface BucketedPoint {
@@ -109,24 +113,22 @@ const createPrReviewStatsDateBucketingHelpers = ({
     return dates;
   };
 
-  // The days a timeline shows: the last fallbackVisibleDays days with data
-  // when no range is set, otherwise every day in the range.
+  // The days a timeline shows: every day in the range, a missing end (or
+  // start) being the last (or first) day with data; with no range, every
+  // day from the first with data to the last. Days without data are kept,
+  // so the chart's time axis is even; bucketTimelineChartData groups a
+  // long span into buckets.
   const getTimelineDateKeys = (
     dates: unknown[] | null | undefined,
     range: StatsDateRange = getNormalizedStatsDateRangeSafe(),
-    fallbackVisibleDays: number = 31,
   ): string[] => {
     const sortedDates = asArraySafe(dates)
       .map((value) => String(value || "").trim())
       .filter(Boolean)
       .sort();
 
-    if (!range.start && !range.end) {
-      return sortedDates.slice(-fallbackVisibleDays);
-    }
-
     if (!sortedDates.length) {
-      return buildDateRangeValues(range.startDate, range.endDate);
+      return range.startDate && range.endDate ? buildDateRangeValues(range.startDate, range.endDate) : [];
     }
 
     const startDate = range.startDate || sortedDates[0];
@@ -237,6 +239,8 @@ const createPrReviewStatsDateBucketingHelpers = ({
         axisLabelWithTextMonth: isRange
           ? `${getMonthName(startDate)} / ${getDay(startDate)}-${getDay(endDate)}`
           : `${getMonthName(startDate)} / ${getDay(startDate)}`,
+        tickLabel: `${getMonthName(startDate)} ${getDay(startDate)}`,
+        year: String(startDate).slice(0, 4),
       });
     }
 

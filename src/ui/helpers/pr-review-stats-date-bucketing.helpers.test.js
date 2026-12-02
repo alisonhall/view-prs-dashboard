@@ -45,23 +45,42 @@ describe("review stats date bucketing helpers", () => {
     ]);
   });
 
-  test("given no explicit range and many dates, when getting timeline keys, then fallback window is applied", () => {
+  test("given no explicit range, when getting timeline keys, then every day from the first with data to the last is returned", () => {
     const { getTimelineDateKeys } = createHelpers();
-    const dates = Array.from({ length: 40 }, (_, idx) => {
-      const day = String(idx + 1).padStart(2, "0");
-      return `2026-07-${day}`;
-    });
-
-    const keys = getTimelineDateKeys(dates, {
+    // Data on a few days across two months, out of order.
+    const keys = getTimelineDateKeys(["2026-08-10", "2026-07-01", "2026-07-03"], {
       start: "",
       end: "",
       startDate: "",
       endDate: "",
     });
 
-    expect(keys).toHaveLength(31);
-    expect(keys[0]).toBe("2026-07-10");
-    expect(keys[keys.length - 1]).toBe("2026-07-40");
+    expect(keys).toHaveLength(41);
+    expect(keys[0]).toBe("2026-07-01");
+    expect(keys[1]).toBe("2026-07-02");
+    expect(keys[keys.length - 1]).toBe("2026-08-10");
+  });
+
+  test("given only a start date, when getting timeline keys, then days run from it to the last day with data", () => {
+    const { getTimelineDateKeys } = createHelpers();
+    const keys = getTimelineDateKeys(["2026-07-05"], {
+      start: "2026-07-01T00:00:00Z",
+      end: "",
+      startDate: "2026-07-01",
+      endDate: "",
+    });
+    expect(keys).toEqual(["2026-07-01", "2026-07-02", "2026-07-03", "2026-07-04", "2026-07-05"]);
+  });
+
+  test("given a year of days, when bucketing, then at most 31 buckets cover the whole range with each first day's label and year", () => {
+    const { buildDateRangeValues, bucketTimelineChartData } = createHelpers();
+    const dates = buildDateRangeValues("2025-10-01", "2026-12-02");
+    const { buckets } = bucketTimelineChartData({ dates, series: [] });
+    expect(buckets.length).toBeLessThanOrEqual(31);
+    expect(buckets[0].startDate).toBe("2025-10-01");
+    expect(buckets[0].tickLabel).toBe("Oct 1");
+    expect(buckets[0].year).toBe("2025");
+    expect(buckets[buckets.length - 1].endDate).toBe("2026-12-02");
   });
 
   test("given timeline data, when bucketing chart data, then bucket metadata and aggregated values are returned", () => {

@@ -3,7 +3,7 @@
 const { render, screen, fireEvent } = require('@testing-library/react');
 const userEvent = require('@testing-library/user-event').default;
 require('@testing-library/jest-dom');
-const { ReviewerActivityChart } = require('./ReviewerActivityChart');
+const { ReviewerActivityChart, niceYTicks } = require('./ReviewerActivityChart');
 const { ReviewStatsContext, defaultReviewStats } = require('../state/ReviewStatsContext');
 
 const buildChartData = () => ({
@@ -48,6 +48,8 @@ const passthroughBucketing = (chartData) => ({
         title: String(date || ''),
         axisLabel: String(date || ''),
         axisLabelWithTextMonth: String(date || ''),
+        tickLabel: String(date || ''),
+        year: String(date || '').slice(0, 4),
       }))
     : [],
   series: Array.isArray(chartData?.series) ? chartData.series : [],
@@ -128,5 +130,27 @@ describe('ReviewerActivityChart', () => {
 
     expect(screen.getByText('B1')).toBeInTheDocument();
     expect(screen.getByText('Note: Cells represent multiple days: 3 days')).toBeInTheDocument();
+  });
+
+  test('given a range across years, when rendering, then the year shows where it changes, with the whole span below', () => {
+    const dates = ['2025-12-30', '2025-12-31', '2026-01-01', '2026-01-02'];
+    renderChart({
+      chartData: { dates, series: [{ login: 'alex', actor: 'Alex', points: dates.map((date) => ({ date, value: 1 })) }] },
+    });
+    expect(screen.getByText('2025-12-30, 2025')).toBeInTheDocument();
+    expect(screen.getByText('2025-12-31')).toBeInTheDocument();
+    expect(screen.getByText('2026-01-01, 2026')).toBeInTheDocument();
+    expect(screen.getByText('2026-01-02')).toBeInTheDocument();
+    expect(screen.getByText(/From Dec 30, 2025 to Jan 2, 2026\./)).toBeInTheDocument();
+  });
+});
+
+describe('niceYTicks', () => {
+  test('whole numbers in steps of 1, 2 or 5, reaching the largest value, with no repeats', () => {
+    expect(niceYTicks(1)).toEqual([0, 1]);
+    expect(niceYTicks(4)).toEqual([0, 1, 2, 3, 4]);
+    expect(niceYTicks(9)).toEqual([0, 2, 4, 6, 8, 10]);
+    expect(niceYTicks(26)).toEqual([0, 10, 20, 30]);
+    expect(niceYTicks(0)).toEqual([0, 1]);
   });
 });
