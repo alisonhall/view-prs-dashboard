@@ -6,6 +6,7 @@ const { AuthorCompareView, AUTHOR_COMPARE_STORAGE_KEY } = require('./AuthorCompa
 const { AuthorsViewMode, AUTHORS_MODE_STORAGE_KEY } = require('./AuthorsViewMode');
 const { AUTHOR_STATS_RANGE_STORAGE_KEY } = require('./AuthorStatsSection');
 const { PrDataProvider } = require('../state/PrDataProvider');
+const { initialStatsRangeDates } = require('../state/useStatsRange');
 const { AuthorInsightsProvider } = require('./AuthorInsightsProvider');
 const { openAuthor } = require('../state/useOpenAuthor');
 
@@ -19,7 +20,7 @@ const ROWS = {
 
 const renderView = (ui = <AuthorCompareView />) =>
   render(
-    <PrDataProvider initialPayload={{ actorsMap: { ana: 'Ana Lima', bo: 'Bo Chan', cy: 'Cy Diaz' }, byPrNumber: ROWS }}>
+    <PrDataProvider initialStatsViewState={initialStatsRangeDates()} initialPayload={{ actorsMap: { ana: 'Ana Lima', bo: 'Bo Chan', cy: 'Cy Diaz' }, byPrNumber: ROWS }}>
       <AuthorInsightsProvider>{ui}</AuthorInsightsProvider>
     </PrDataProvider>,
   );

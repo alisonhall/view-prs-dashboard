@@ -5,6 +5,7 @@ require('@testing-library/jest-dom');
 const { AuthorWrittenCommentsSection } = require('./AuthorWrittenCommentsSection');
 const { AUTHOR_STATS_RANGE_STORAGE_KEY } = require('./AuthorStatsSection');
 const { PrDataProvider } = require('../state/PrDataProvider');
+const { initialStatsRangeDates } = require('../state/useStatsRange');
 const { StoredPrRepoNamesProvider } = require('../state/RowRepoNamesContext');
 const { clearPrDetailsCache } = require('../state/usePrDetails');
 
@@ -59,7 +60,7 @@ afterEach(() => window.localStorage.clear());
 
 const renderSection = (author = 'ana') =>
   render(
-    <PrDataProvider initialPayload={{ byPrNumber: ROWS }} initialSelectedAuthorLogin={author}>
+    <PrDataProvider initialStatsViewState={initialStatsRangeDates()} initialPayload={{ byPrNumber: ROWS }} initialSelectedAuthorLogin={author}>
       <StoredPrRepoNamesProvider>
         <AuthorWrittenCommentsSection />
       </StoredPrRepoNamesProvider>
@@ -69,7 +70,7 @@ const renderSection = (author = 'ana') =>
 describe('AuthorWrittenCommentsSection', () => {
   test('collapsed with a count; opening it fetches the text of the PRs they commented on, and shows their comments with threads', async () => {
     renderSection();
-    expect(screen.getByRole('region', { name: 'Their comments' })).toHaveTextContent('2 comments on 2 PRs, all time');
+    expect(screen.getByRole('region', { name: 'Their comments' })).toHaveTextContent('2 comments on 2 PRs, at any time');
     expect(global.fetch).not.toHaveBeenCalledWith(expect.stringContaining('pr-details'), expect.anything());
 
     fireEvent.click(screen.getByText('Their comments on PRs'));

@@ -9,7 +9,7 @@
  * - `Whose PRs`: everyone's, others' or their own. `Where`: all, in
  *   review threads, or top-level. A search box narrows to comments whose
  *   text has the words.
- * - In the stats' range (Last 90 days or All time), by when written.
+ * - In the range the stats share with Review stats, by when written.
  *
  * Nothing without a selected author or when they've written no comments.
  *
@@ -22,8 +22,8 @@ import { useActorIdentity } from '../state/ActorIdentityContext';
 import { usePrDetails } from '../state/usePrDetails';
 import { collectPersonComments, type PersonCommentKind } from '../helpers/person-comments.helpers.ts';
 import { buildPrEntryKey } from '../helpers/pr-entry-keys.helpers.ts';
-import { AUTHOR_STATS_RANGE_DAYS, authorStatsRangeStart, type AuthorStatsRange } from '../helpers/author-stats.helpers.ts';
-import { readStoredRange } from './AuthorStatsSection';
+import { useStatsRange } from '../state/useStatsRange';
+import { StatsRangeChips } from './StatsRangeChips';
 import { PersonCommentList } from './PersonCommentList';
 import { Button } from './ui/Button';
 import { Chip, ChipGroup } from './ui/Chip';
@@ -40,14 +40,15 @@ export function AuthorWrittenCommentsSection() {
   const { payload, selectedAuthorLogin } = usePrData();
   const { normalizeActorLogin, getPreferredActorKey } = useActorIdentity();
   const [open, setOpen] = useState(false);
-  const [range, setRange] = useState<AuthorStatsRange>(readStoredRange);
+  const range = useStatsRange();
   const [whose, setWhose] = useState<Whose>('all');
   const [where, setWhere] = useState<Where>('all');
   const [search, setSearch] = useState('');
   const [pages, setPages] = useState(1);
   // Back to the first page for another author or filter.
-  useEffect(() => setPages(1), [selectedAuthorLogin, whose, where, range]);
-  const start = Number.isFinite(authorStatsRangeStart(range, Date.now())) ? new Date(authorStatsRangeStart(range, Date.now())).toISOString() : '';
+  const start = Number.isFinite(range.since) ? new Date(range.since).toISOString() : '';
+  const end = Number.isFinite(range.until) ? new Date(range.until).toISOString() : '';
+  useEffect(() => setPages(1), [selectedAuthorLogin, whose, where, start, end]);
 
   // From the list's rows (no text yet): the PRs they commented on, newest
   // comment first, with how many comments each.
@@ -64,14 +65,15 @@ export function AuthorWrittenCommentsSection() {
           if (normalizeActorLogin(event?.actor) !== person) return false;
           if (event?.channel !== 'thread' && event?.channel !== 'top-level') return false;
           if (where !== 'all' && event.channel !== where) return false;
-          return !start || String(event?.occurredAt || '') >= start;
+          const at = String(event?.occurredAt || '');
+          return (!start || at >= start) && (!end || at <= end);
         })
         .map((event) => String(event?.occurredAt || ''));
       if (!times.length) return;
       found.push({ key: buildPrEntryKey(entry?.repo, entry?.prNumber || data.number), latest: [...times].sort().pop() ?? '', count: times.length });
     });
     return found.sort((a, b) => b.latest.localeCompare(a.latest));
-  }, [payload, selectedAuthorLogin, whose, where, start, normalizeActorLogin, getPreferredActorKey]);
+  }, [payload, selectedAuthorLogin, whose, where, start, end, normalizeActorLogin, getPreferredActorKey]);
 
   const totalComments = prs.reduce((sum, pr) => sum + pr.count, 0);
   const shownPrs = prs.slice(0, pages * AUTHOR_COMMENTS_PAGE);
@@ -83,10 +85,11 @@ export function AuthorWrittenCommentsSection() {
     const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
     return collectPersonComments(details.loaded, String(selectedAuthorLogin || ''), normalizeActorLogin, {
       start,
+      end,
       kinds: where === 'all' ? undefined : [where],
       getPreferredActorKey,
     }).filter((comment) => words.every((word) => comment.body.toLowerCase().includes(word)));
-  }, [open, details.loaded, selectedAuthorLogin, normalizeActorLogin, getPreferredActorKey, start, where, search]);
+  }, [open, details.loaded, selectedAuthorLogin, normalizeActorLogin, getPreferredActorKey, start, end, where, search]);
 
   // Anything at all, whatever the filters: else the section isn't shown.
   const hasAny = useMemo(() => {
@@ -101,7 +104,7 @@ export function AuthorWrittenCommentsSection() {
 
   if (!hasAny) return null;
 
-  const rangeWords = range === 'all' ? 'all time' : `the last ${AUTHOR_STATS_RANGE_DAYS} days`;
+  const rangeWords = range.words;
   const filtering = search.trim() !== '';
 
   return (
@@ -136,21 +139,14 @@ export function AuthorWrittenCommentsSection() {
               Top-level
             </Chip>
           </ChipGroup>
-          <ChipGroup label="Written in">
-            <Chip pressed={range === '90d'} onClick={() => setRange('90d')}>
-              Last {AUTHOR_STATS_RANGE_DAYS} days
-            </Chip>
-            <Chip pressed={range === 'all'} onClick={() => setRange('all')}>
-              All time
-            </Chip>
-          </ChipGroup>
+          <StatsRangeChips range={range} label="Written in" />
           <label className="ui-field author-written-comments-search">
             Search their comments
             <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} />
           </label>
         </div>
         {prs.length === 0 ? (
-          <p className="stat-card-detail">No comments like that in {rangeWords}.</p>
+          <p className="stat-card-detail">No comments like that {rangeWords}.</p>
         ) : details.failed ? (
           <p className="stat-card-detail">
             Couldn&apos;t load the comments.{' '}

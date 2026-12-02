@@ -320,18 +320,23 @@ const valuesOf = (measured: PrReviewMeasures[], pick: (m: PrReviewMeasures) => n
 
 const share = (part: number, whole: number) => (whole ? part / whole : null);
 
+// Whether a PR opened at `createdAt` (ms, NaN when unknown) is in a range:
+// opened from `since` to `until`; with either bound, a PR whose opening
+// isn't known is left out.
+export const isOpenedInRange = (createdAt: number, since = Number.NEGATIVE_INFINITY, until = Number.POSITIVE_INFINITY): boolean =>
+  (!Number.isFinite(since) || createdAt >= since) && (!Number.isFinite(until) || createdAt <= until);
+
 export const buildAuthorStats = (
   entries: Iterable<PrEntry>,
   authorKey: string,
   getPreferredActorKey: GetPreferredActorKey,
-  { since = Number.NEGATIVE_INFINITY }: { since?: number } = {},
+  { since = Number.NEGATIVE_INFINITY, until = Number.POSITIVE_INFINITY }: { since?: number; until?: number } = {},
 ): AuthorStats => {
-  // Every PR in the range (opened since `since`; with a start, a PR whose
-  // opening isn't known is left out), measured once.
+  // Every PR in the range (opened from `since` to `until`), measured once.
   const inRange: Array<{ entry: PrEntry; measures: PrReviewMeasures }> = [];
   for (const entry of entries) {
     const measures = measurePrReview(entry, getPreferredActorKey);
-    if (Number.isFinite(since) && !(measures.createdAt >= since)) continue;
+    if (!isOpenedInRange(measures.createdAt, since, until)) continue;
     inRange.push({ entry, measures });
   }
   const all = inRange.map(({ measures }) => measures);

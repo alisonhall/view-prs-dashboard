@@ -4,9 +4,13 @@ const { render, screen, within, fireEvent } = require('@testing-library/react');
 require('@testing-library/jest-dom');
 const { AuthorStatsSection } = require('./AuthorStatsSection');
 const { PrDataProvider } = require('../state/PrDataProvider');
+const { initialStatsRangeDates } = require('../state/useStatsRange');
 const { StoredPrRepoNamesProvider } = require('../state/RowRepoNamesContext');
 const { OPEN_AUTHOR_EVENT } = require('../state/useOpenAuthor');
 const { AUTHOR_STATS_RANGE_STORAGE_KEY } = require('./AuthorStatsSection');
+const { TabStateContext } = require('../state/TabStateContext');
+const { createPrDataProbe } = require('../test-fixtures/pr-data-probe');
+const prDataProbe = createPrDataProbe();
 
 const review = (authorLogin, submittedAt, state = 'COMMENTED') => ({ authorLogin, submittedAt, state });
 const ROWS = {
@@ -31,14 +35,18 @@ const ROWS = {
   'acme/web#2': { repo: 'acme/web', data: { authorLogin: 'hubot', reviews: [] } },
 };
 
-const renderSection = (selectedAuthorLogin, rows = ROWS) =>
+const renderSection = (selectedAuthorLogin, rows = ROWS, statsViewState = initialStatsRangeDates()) =>
   render(
-    <PrDataProvider initialPayload={{ actorsMap: { hubot: 'Hubot', mona: 'Mona Lisa' }, byPrNumber: rows }} initialSelectedAuthorLogin={selectedAuthorLogin}>
+    <PrDataProvider initialStatsViewState={statsViewState} initialPayload={{ actorsMap: { hubot: 'Hubot', mona: 'Mona Lisa' }, byPrNumber: rows }} initialSelectedAuthorLogin={selectedAuthorLogin}>
       <StoredPrRepoNamesProvider>
-        <AuthorStatsSection />
+        <TabStateContext.Provider value={{ activeDataTab: 'author-insights', setActiveDataTab }}>
+          <AuthorStatsSection />
+          <prDataProbe.PrDataProbe />
+        </TabStateContext.Provider>
       </StoredPrRepoNamesProvider>
     </PrDataProvider>,
   );
+const setActiveDataTab = jest.fn();
 
 const card = (name) => screen.getByRole('group', { name });
 
@@ -163,6 +171,21 @@ describe('AuthorStatsSection', () => {
     fireEvent.click(screen.getByRole('button', { name: 'All time' }));
     expect(screen.getByRole('heading', { name: 'Across their 3 PRs stored' })).toBeInTheDocument();
     expect(window.localStorage.getItem(AUTHOR_STATS_RANGE_STORAGE_KEY)).toBe('all');
+  });
+
+  test("shares Review stats' dates: other dates show as they are, and the PRs opened between them count", () => {
+    renderSection('octocat', ROWS, { startDate: '2026-07-04', endDate: '2026-07-31' });
+    expect(screen.getByRole('heading', { name: 'Across their 1 PR opened between Jul 4, 2026 and Jul 31, 2026' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Jul 4, 2026 to Jul 31, 2026' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'All time' }));
+    expect(prDataProbe.readStatsViewState()).toMatchObject({ startDate: '', endDate: '' });
+  });
+
+  test('links to their reviewing in Review stats: only them picked, there', () => {
+    renderSection('octocat', ROWS, {});
+    fireEvent.click(screen.getByRole('button', { name: 'Their reviewing in Review stats' }));
+    expect(prDataProbe.readStatsViewState().reviewers).toEqual(['octocat']);
+    expect(setActiveDataTab).toHaveBeenCalledWith('review-stats');
   });
 
   test('with no PRs in the range, says so beside the range switch', () => {

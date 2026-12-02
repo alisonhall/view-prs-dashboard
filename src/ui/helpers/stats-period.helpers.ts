@@ -44,3 +44,16 @@ export const describeStatsChange = (now: number, before: number, days: number): 
   const direction = now > before ? "up" : "down";
   return { text: `${direction} ${Math.abs(now - before)} from ${period}`, direction };
 };
+
+// The shared range's "Last 90 days": from 89 days before today (UTC), so
+// with today it's 90 days.
+export const RECENT_STATS_DAYS = 90;
+export const recentStatsStartDate = (now: number = Date.now()): string =>
+  dateOf(dayOf(dateOf(now)) - (RECENT_STATS_DAYS - 1) * DAY_MS);
+
+// "Sep 2, 2026" from a date input's value.
+export const formatStatsRangeDate = (value: string): string => {
+  const ms = dayOf(value);
+  if (!Number.isFinite(ms)) return value;
+  return new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+};

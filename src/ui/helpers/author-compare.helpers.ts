@@ -1,13 +1,13 @@
 import type { PrEntry } from "../types/pr-data.ts";
 import type { GetPreferredActorKey } from "./pr-actor-identity.helpers.ts";
-import { buildAuthorStats, measurePrReview, type AuthorStats } from "./author-stats.helpers.ts";
+import { buildAuthorStats, isOpenedInRange, measurePrReview, type AuthorStats } from "./author-stats.helpers.ts";
 import { parseSortableTime } from "./pr-sortable-time.helpers.ts";
 
 // The Authors view's comparison: several authors' stats side by side
 // (each from buildAuthorStats, so the numbers match each author's own
 // stats), with what only a comparison needs - how many of their PRs
 // merged, the lines they changed - and month by month series for the
-// charts. Optionally only PRs opened since a time, like the stats.
+// charts. Optionally only PRs opened in a range, like the stats.
 
 // How many authors a comparison shows at most, and starts with.
 export const AUTHOR_COMPARE_MAX = 8;
@@ -59,18 +59,18 @@ const toLines = (value: unknown): number => {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
 };
 
-// The authors with the most PRs opened since `since`, most first (ties by
+// The authors with the most PRs opened in the range, most first (ties by
 // key): who a comparison starts with.
 export const topAuthorsByPrs = (
   entries: Iterable<PrEntry>,
   getPreferredActorKey: GetPreferredActorKey,
-  { since = Number.NEGATIVE_INFINITY, limit = AUTHOR_COMPARE_DEFAULT }: { since?: number; limit?: number } = {},
+  { since = Number.NEGATIVE_INFINITY, until = Number.POSITIVE_INFINITY, limit = AUTHOR_COMPARE_DEFAULT }: { since?: number; until?: number; limit?: number } = {},
 ): string[] => {
   const counts = new Map<string, number>();
   for (const entry of entries) {
     const measures = measurePrReview(entry, getPreferredActorKey);
     if (!measures.authorKey) continue;
-    if (Number.isFinite(since) && !(measures.createdAt >= since)) continue;
+    if (!isOpenedInRange(measures.createdAt, since, until)) continue;
     counts.set(measures.authorKey, (counts.get(measures.authorKey) ?? 0) + 1);
   }
   return [...counts]
@@ -83,7 +83,7 @@ export const buildAuthorComparison = (
   entries: Iterable<PrEntry>,
   authorKeys: readonly string[],
   getPreferredActorKey: GetPreferredActorKey,
-  { since = Number.NEGATIVE_INFINITY }: { since?: number } = {},
+  { since = Number.NEGATIVE_INFINITY, until = Number.POSITIVE_INFINITY }: { since?: number; until?: number } = {},
 ): AuthorComparison => {
   const list = [...entries];
   const keys = [...new Set(authorKeys.filter(Boolean))];
@@ -94,7 +94,7 @@ export const buildAuthorComparison = (
   list.forEach((entry) => {
     const measures = measurePrReview(entry, getPreferredActorKey);
     if (!wanted.has(measures.authorKey)) return;
-    if (Number.isFinite(since) && !(measures.createdAt >= since)) return;
+    if (!isOpenedInRange(measures.createdAt, since, until)) return;
     const data = entry?.data || {};
     theirs.push({
       entry,
@@ -109,7 +109,7 @@ export const buildAuthorComparison = (
     const mine = theirs.filter((pr) => pr.authorKey === key);
     return {
       key,
-      stats: buildAuthorStats(list, key, getPreferredActorKey, { since }),
+      stats: buildAuthorStats(list, key, getPreferredActorKey, { since, until }),
       merged: mine.filter((pr) => Number.isFinite(pr.mergedAt)).length,
       linesAdded: mine.reduce((sum, pr) => sum + toLines(pr.entry.data?.additions), 0),
       linesDeleted: mine.reduce((sum, pr) => sum + toLines(pr.entry.data?.deletions), 0),

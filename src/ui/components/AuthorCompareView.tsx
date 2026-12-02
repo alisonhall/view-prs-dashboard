@@ -27,9 +27,10 @@ import {
   topAuthorsByPrs,
   type AuthorCompareRow,
 } from '../helpers/author-compare.helpers.ts';
-import { AUTHOR_STATS_RANGE_DAYS, authorStatsRangeStart, formatWait, type AuthorStatsRange, type TeamMedians } from '../helpers/author-stats.helpers.ts';
+import { formatWait, type TeamMedians } from '../helpers/author-stats.helpers.ts';
 import { createPrUserInitialsHelpers } from '../helpers/pr-user-initials.helpers.ts';
-import { readStoredRange, storeRange } from './AuthorStatsSection';
+import { useStatsRange } from '../state/useStatsRange';
+import { StatsRangeChips } from './StatsRangeChips';
 import { AuthorLink } from './AuthorLink';
 import { Avatar } from './ui/Avatar';
 import { Chip, ChipGroup } from './ui/Chip';
@@ -179,20 +180,20 @@ export function AuthorCompareView() {
   const { payload } = usePrData();
   const { getPreferredActorKey, resolveActorDisplayName, loginOfActorKey } = useActorIdentity();
   const { options } = useAuthorPickerOptions();
-  const [range, setRange] = useState<AuthorStatsRange>(readStoredRange);
+  const range = useStatsRange();
   const [picked, setPicked] = useState<string[] | null>(readStoredPick);
   const [sort, setSort] = useState<{ key: string; descending: boolean }>({ key: 'merged', descending: true });
   const [trend, setTrend] = useState<TrendKind>('merged');
   const rows = useMemo(() => Object.values(payload?.byPrNumber || {}), [payload]);
-  const since = authorStatsRangeStart(range, Date.now());
+  const { since, until } = range;
   const actorsMap = payload?.actorsMap || {};
   const nameOf = (key: string) => resolveActorDisplayName(key, actorsMap) || loginOfActorKey(key);
 
-  const defaultPick = useMemo(() => topAuthorsByPrs(rows, getPreferredActorKey, { since }), [rows, getPreferredActorKey, since]);
+  const defaultPick = useMemo(() => topAuthorsByPrs(rows, getPreferredActorKey, { since, until }), [rows, getPreferredActorKey, since, until]);
   const keys = picked ?? defaultPick;
   const comparison = useMemo(
-    () => buildAuthorComparison(rows, keys, getPreferredActorKey, { since }),
-    [rows, keys, getPreferredActorKey, since],
+    () => buildAuthorComparison(rows, keys, getPreferredActorKey, { since, until }),
+    [rows, keys, getPreferredActorKey, since, until],
   );
 
   const pick = (next: string[]) => {
@@ -202,10 +203,6 @@ export function AuthorCompareView() {
   const toggle = (key: string) => {
     if (keys.includes(key)) pick(keys.filter((candidate) => candidate !== key));
     else if (keys.length < AUTHOR_COMPARE_MAX) pick([...keys, key]);
-  };
-  const pickRange = (next: AuthorStatsRange) => {
-    setRange(next);
-    storeRange(next);
   };
 
   const metric = AUTHOR_COMPARE_METRICS.find((candidate) => candidate.key === sort.key) ?? AUTHOR_COMPARE_METRICS[1]!;
@@ -218,7 +215,7 @@ export function AuthorCompareView() {
   });
   const largest = (item: CompareMetric) => Math.max(0, ...comparison.rows.map((row) => item.value(row) ?? 0));
   const team = comparison.rows[0]?.stats.team;
-  const rangeWords = range === 'all' ? 'All their stored PRs' : `PRs opened in the last ${AUTHOR_STATS_RANGE_DAYS} days`;
+  const rangeWords = range.kind === 'all' ? 'All their stored PRs' : `PRs opened ${range.words}`;
 
   return (
     <section className="author-compare" aria-label="Compare authors">
@@ -234,14 +231,7 @@ export function AuthorCompareView() {
           onToggle={toggle}
           summary={`${keys.length} picked`}
         />
-        <ChipGroup label="Time range">
-          <Chip pressed={range === '90d'} onClick={() => pickRange('90d')}>
-            Last {AUTHOR_STATS_RANGE_DAYS} days
-          </Chip>
-          <Chip pressed={range === 'all'} onClick={() => pickRange('all')}>
-            All time
-          </Chip>
-        </ChipGroup>
+        <StatsRangeChips range={range} />
       </div>
       {keys.length > 0 && (
         <ul className="author-compare-picked" aria-label="Picked authors">

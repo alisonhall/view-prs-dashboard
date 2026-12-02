@@ -41,6 +41,7 @@ export function createPrDataProbe() {
     PrDataProbe,
     readPayload: () => requireMounted().payload,
     readSelectedRepo: () => requireMounted().selectedRepo,
+    readStatsViewState: () => requireMounted().statsViewState,
     // Same merge semantics window.updateReactPrTable had: an undefined
     // payload or empty repo keeps the previous value.
     applyFreshTablePayload: (payload?: PrDataPayload, selectedRepo?: string) =>

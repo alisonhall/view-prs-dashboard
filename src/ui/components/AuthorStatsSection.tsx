@@ -26,23 +26,22 @@
  * @module components/AuthorStatsSection
  */
 
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { usePrData } from '../state/PrDataContext';
 import { useActorIdentity } from '../state/ActorIdentityContext';
 import {
-  AUTHOR_STATS_RANGE_DAYS,
-  authorStatsRangeStart,
   buildAuthorStats,
   formatWait,
   type AuthorReviewerCount,
   type AuthorStatSource,
-  type AuthorStatsRange,
 } from '../helpers/author-stats.helpers.ts';
 import { AuthorPrLinkRow, authorPrRowKey } from './AuthorPrLinkRow';
 import { createPrUserInitialsHelpers } from '../helpers/pr-user-initials.helpers.ts';
 import { AuthorLink } from './AuthorLink';
 import { Avatar } from './ui/Avatar';
-import { Chip, ChipGroup } from './ui/Chip';
+import { useStatsRange } from '../state/useStatsRange';
+import { useTabState } from '../state/TabStateContext';
+import { StatsRangeChips } from './StatsRangeChips';
 import { Tooltip } from './ui/Tooltip';
 
 const { getUserInitials } = createPrUserInitialsHelpers();
@@ -53,23 +52,8 @@ const formatShare = (part: number) => `${Math.round(part * 100)}%`;
 // "2", "1.5": medians of counts.
 const formatCount = (value: number) => String(Math.round(value * 10) / 10);
 
-export const AUTHOR_STATS_RANGE_STORAGE_KEY = 'view-prs.author-stats-range';
-
-export const readStoredRange = (): AuthorStatsRange => {
-  try {
-    return window.localStorage.getItem(AUTHOR_STATS_RANGE_STORAGE_KEY) === 'all' ? 'all' : '90d';
-  } catch {
-    return '90d';
-  }
-};
-
-export const storeRange = (range: AuthorStatsRange) => {
-  try {
-    window.localStorage.setItem(AUTHOR_STATS_RANGE_STORAGE_KEY, range);
-  } catch {
-    // Not kept (storage blocked): the choice still applies until a reload.
-  }
-};
+// The range Review stats and the Authors view share (useStatsRange).
+export { STATS_RANGE_STORAGE_KEY as AUTHOR_STATS_RANGE_STORAGE_KEY } from '../state/useStatsRange';
 
 export const AUTHOR_STATS_EXPLANATIONS = {
   firstReview:
@@ -256,9 +240,10 @@ const formatMonth = (month: string) => {
 };
 
 export function AuthorStatsSection() {
-  const { payload, selectedAuthorLogin } = usePrData();
+  const { payload, selectedAuthorLogin, setStatsViewState } = usePrData();
+  const { setActiveDataTab } = useTabState();
   const { getPreferredActorKey } = useActorIdentity();
-  const [range, setRange] = useState<AuthorStatsRange>(readStoredRange);
+  const range = useStatsRange();
   const rows = useMemo(() => Object.values(payload?.byPrNumber || {}), [payload]);
   // Any of their PRs, or a review of someone else's, stored at all.
   const hasAnything = useMemo(
@@ -273,34 +258,31 @@ export function AuthorStatsSection() {
     [rows, selectedAuthorLogin, getPreferredActorKey],
   );
   const stats = useMemo(
-    () => buildAuthorStats(rows, selectedAuthorLogin, getPreferredActorKey, { since: authorStatsRangeStart(range, Date.now()) }),
-    [rows, selectedAuthorLogin, getPreferredActorKey, range],
+    () => buildAuthorStats(rows, selectedAuthorLogin, getPreferredActorKey, { since: range.since, until: range.until }),
+    [rows, selectedAuthorLogin, getPreferredActorKey, range.since, range.until],
   );
 
   if (!selectedAuthorLogin || !hasAnything) {
     return null;
   }
 
-  const pickRange = (next: AuthorStatsRange) => {
-    setRange(next);
-    storeRange(next);
-  };
   const { team, p90, given } = stats;
+  // Review stats with only them picked, in the same dates.
+  const showTheirReviewing = () => {
+    setStatsViewState({ reviewers: [selectedAuthorLogin] });
+    setActiveDataTab('review-stats');
+  };
   const changesShare = stats.reviewedPrs ? stats.changesRequestedPrs / stats.reviewedPrs : null;
-  const rangeWords = range === 'all' ? 'stored' : `opened in the last ${AUTHOR_STATS_RANGE_DAYS} days`;
+  const rangeWords = range.kind === 'all' ? 'stored' : `opened ${range.words}`;
 
   return (
     <section className="author-insights-section author-stats" aria-label="Stats">
       <div className="author-stats-heading">
         <h3>{stats.prs ? `Across their ${plural(stats.prs, 'PR')} ${rangeWords}` : `No PRs ${rangeWords}`}</h3>
-        <ChipGroup label="Time range">
-          <Chip pressed={range === '90d'} onClick={() => pickRange('90d')}>
-            Last {AUTHOR_STATS_RANGE_DAYS} days
-          </Chip>
-          <Chip pressed={range === 'all'} onClick={() => pickRange('all')}>
-            All time
-          </Chip>
-        </ChipGroup>
+        <StatsRangeChips range={range} />
+        <button type="button" className="ui-link-button author-stats-to-review" onClick={showTheirReviewing}>
+          Their reviewing in Review stats
+        </button>
       </div>
       {stats.prs > 0 && (
         <div className="stats-grid author-stats-grid">
