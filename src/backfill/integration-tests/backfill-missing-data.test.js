@@ -128,10 +128,15 @@ describe("backfill-missing-data candidate selection", () => {
       1: row("2026-05-01T00:00:00Z"),
       2: row("2026-05-01T00:00:00Z", { reviewRequestTimes: [] }),
       3: row("2025-01-01T00:00:00Z"),
+      // Saved before rows kept createdAt: when it merged.
+      4: { repo: "owner/repo", section: "merged", updatedAt: "2026-05-27T00:00:00Z", data: { mergedAt: "2026-05-02T00:00:00Z" } },
     };
     const nowMs = Date.parse("2026-05-27T00:00:00Z");
     const candidates = collectBackfillCandidates({ byPrNumber, validateEntry, reviewRequestDays: 180, nowMs });
-    expect(candidates.map((item) => [item.prNumber, item.reasons])).toEqual([["1", ["missing:reviewRequestTimes"]]]);
+    expect(candidates.map((item) => [item.prNumber, item.reasons]).sort()).toEqual([
+      ["1", ["missing:reviewRequestTimes"]],
+      ["4", ["missing:reviewRequestTimes"]],
+    ]);
     expect(collectBackfillCandidates({ byPrNumber, validateEntry, nowMs })).toEqual([]);
   });
 

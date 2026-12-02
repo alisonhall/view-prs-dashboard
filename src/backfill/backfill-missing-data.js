@@ -134,7 +134,8 @@ const parseArgs = (argv, defaults = buildDefaultOptions()) => {
       i += 1;
       continue;
     }
-    // Rows opened in the last N days (default 180) without when each
+    // Rows opened (or, without that, merged, closed or changed) in the
+    // last N days (default 180) without when each
     // review was asked for (reviewRequestTimes): refetched for them.
     if (arg === "--review-request-times") {
       const next = argv[i + 1];
@@ -246,8 +247,11 @@ const collectBackfillCandidates = ({
     }
 
     if (requestCutoffMs > 0 && isObject(entry.data) && !Array.isArray(entry.data.reviewRequestTimes)) {
-      const createdAtMs = Date.parse(String(entry.data.createdAt || ""));
-      if (Number.isFinite(createdAtMs) && createdAtMs >= requestCutoffMs) {
+      // Rows saved before 2026-11-13 have no createdAt: when it merged,
+      // closed or last changed instead (each is at or after its opening).
+      const { createdAt, mergedAt, closedAt, sourceUpdatedAt } = entry.data;
+      const openedAtMs = Date.parse(String(createdAt || mergedAt || closedAt || sourceUpdatedAt || ""));
+      if (Number.isFinite(openedAtMs) && openedAtMs >= requestCutoffMs) {
         reasons.push("missing:reviewRequestTimes");
       }
     }
