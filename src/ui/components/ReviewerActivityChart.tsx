@@ -37,6 +37,11 @@ const PAD_RIGHT = 8;
 const PAD_TOP = 10;
 const PAD_BOTTOM = 34;
 const MIN_LINE_WIDTH = 320;
+// The heatmap: its day columns' least width and the gap between columns;
+// the name and total columns, gaps and padding around the day columns.
+const HEATMAP_COLUMN_MIN = 22;
+const HEATMAP_GAP = 4;
+const HEATMAP_FIXED_WIDTH = 120 + 52 + 3 * HEATMAP_GAP + 2 * 8 + 2;
 // "Oct 1, 2025" from "2025-10-01".
 const formatDay = (value: string) => {
   const date = new Date(`${value}T00:00:00Z`);
@@ -86,22 +91,29 @@ export function ReviewerActivityChart({ chartData, titleOverride = '', subtitleO
   const lineContainerRef = useRef<HTMLDivElement>(null);
   const [lineWidth, setLineWidth] = useState(0);
 
-  const displayTimeline = useMemo<{ buckets: TimelineBucket[]; series: BucketedSeries[] }>(
-    () => (hasData ? bucketTimelineChartData(chartData) : { buckets: [], series: [] }),
-    [chartData, hasData, bucketTimelineChartData],
-  );
-  const displayBuckets = displayTimeline.buckets;
-  const displaySeries = displayTimeline.series;
-  const maxValue = Math.max(1, ...displaySeries.flatMap((series) => series.points.map((point) => point.value)));
-
   const targetGraphWidth = useMemo(() => {
     const viewportWidth = typeof window !== 'undefined' ? Math.max(360, window.innerWidth) : 1200;
     return Math.max(MIN_LINE_WIDTH, Math.min(1200, viewportWidth - 140));
   }, []);
 
+  // As many heatmap columns as fit the card (each at least
+  // HEATMAP_COLUMN_MIN wide, beside the name and total columns), at most
+  // 31: a narrow card groups more days into each, so the whole range
+  // still shows without scrolling sideways.
+  const cardWidth = lineWidth || targetGraphWidth;
+  const maxBuckets = Math.max(4, Math.min(31, Math.floor((cardWidth - HEATMAP_FIXED_WIDTH) / (HEATMAP_COLUMN_MIN + HEATMAP_GAP))));
+  const displayTimeline = useMemo<{ buckets: TimelineBucket[]; series: BucketedSeries[] }>(
+    () => (hasData ? bucketTimelineChartData(chartData, maxBuckets) : { buckets: [], series: [] }),
+    [chartData, hasData, bucketTimelineChartData, maxBuckets],
+  );
+  const displayBuckets = displayTimeline.buckets;
+  const displaySeries = displayTimeline.series;
+  const maxValue = Math.max(1, ...displaySeries.flatMap((series) => series.points.map((point) => point.value)));
+
+
   // The heatmap's day columns share the card's width (at least 22px each,
   // scrolling sideways below that).
-  const columnTemplate = `120px repeat(${displayBuckets.length}, minmax(22px, 1fr)) 52px`;
+  const columnTemplate = `120px repeat(${displayBuckets.length}, minmax(${HEATMAP_COLUMN_MIN}px, 1fr)) 52px`;
 
   useEffect(() => {
     const container = lineContainerRef.current;
@@ -224,7 +236,7 @@ export function ReviewerActivityChart({ chartData, titleOverride = '', subtitleO
             backgroundColor: 'var(--color-surface)',
           }}
         >
-          <div style={{ display: 'grid', gridTemplateColumns: columnTemplate, gap: '8px', alignItems: 'end', position: 'sticky', top: 0, backgroundColor: 'var(--color-surface)' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: columnTemplate, gap: `${HEATMAP_GAP}px`, alignItems: 'end', position: 'sticky', top: 0, backgroundColor: 'var(--color-surface)' }}>
             <div style={{ fontWeight: 600, fontSize: '11px', color: 'var(--color-text-muted)' }}>Author</div>
             {displayBuckets.map((bucket) => (
               <div
@@ -261,7 +273,7 @@ export function ReviewerActivityChart({ chartData, titleOverride = '', subtitleO
                 style={{
                   display: 'grid',
                   gridTemplateColumns: columnTemplate,
-                  gap: '8px',
+                  gap: `${HEATMAP_GAP}px`,
                   alignItems: 'center',
                   opacity: active ? 1 : 0.35,
                   backgroundColor: active ? 'var(--color-accent-subtle)' : 'transparent',
