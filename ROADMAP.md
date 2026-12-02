@@ -200,6 +200,7 @@ Improvements noted once PRs could come from several repos and sources (subscript
 
 - [x] ~~Convert the "Review stats" and "Authors" views to the new design (UI_REDESIGN_PLAN.md).~~ - done (2026-11-07, [`STATS_AUTHORS_REDESIGN_PLAN.md`](STATS_AUTHORS_REDESIGN_PLAN.md), six phases): one panel each with a heading and a toolbar; Review stats says why its table is empty, scrolls sideways with Reviewer fixed, has a saved `Columns` menu and explains every number; Authors has a searchable picker, a header with counts, two-line PR rows with the table's signals and a labelled comment box; and `View in table` from either offers `Back` to it.
 - [ ] In the Authors view, see every comment an author wrote, each with its thread for context (added 2026-12-02)
+- [ ] Compare authors side by side in the Authors view: the stats each author already has, shown for several authors at once, with charts or graphs where they make the comparison clearer (added 2026-12-02). Must include PRs merged and line changes in PRs, plus any other stats that are useful to compare.
 
 ### Styling
 
