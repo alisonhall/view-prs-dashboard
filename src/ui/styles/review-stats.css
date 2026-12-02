@@ -72,6 +72,23 @@
   color: var(--color-text);
 }
 
+.stat-card-change {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+/* Up or down isn't good or bad in itself, so no colour: an arrow. */
+.stat-card-change[data-direction="up"]::before {
+  content: "\2191\00a0";
+}
+
+.stat-card-change[data-direction="down"]::before {
+  content: "\2193\00a0";
+}
+
 .stat-card-detail {
   display: block;
   margin-top: 4px;

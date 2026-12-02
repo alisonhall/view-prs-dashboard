@@ -193,6 +193,31 @@ describe('ReviewStatsContent', () => {
     expect(screen.getByText(/Date range: 2026-07-01 to 2026-07-10/)).toBeInTheDocument();
   });
 
+  test('given the stats for the period before the dates, when rendering, then each card says how its number changed since', () => {
+    const stats = buildStats();
+    const period = {
+      days: 10,
+      range: { start: '2026-06-21T00:00:00Z', end: '2026-06-30T23:59:59Z', startDate: '2026-06-21', endDate: '2026-06-30' },
+    };
+    renderContent(stats, {
+      reviewStatsOverrides: {
+        getNormalizedStatsDateRange: () => ({ startDate: '2026-07-01', endDate: '2026-07-10' }),
+        buildPreviousPeriodStats: () => ({
+          stats: { summary: { ...stats.summary, approvals: stats.summary.approvals - 2, rows: stats.summary.rows + 1 }, reviewerRows: [] },
+          period,
+        }),
+      },
+    });
+    expect(screen.getByRole('group', { name: 'Approvals' })).toHaveTextContent('up 2 from the previous 10 days');
+    expect(screen.getByRole('group', { name: 'PRs' })).toHaveTextContent('down 1 from the previous 10 days');
+    expect(screen.getByRole('group', { name: 'Comment usefulness' })).toHaveTextContent('same as the previous 10 days');
+  });
+
+  test('given no earlier period (no start date), when rendering, then the cards show no change', () => {
+    renderContent(buildStats());
+    expect(document.querySelectorAll('.stat-card-change')).toHaveLength(0);
+  });
+
   describe("a cell's number opens what it's made of, below its row", () => {
     const alexRow = () => screen.getByRole('rowheader', { name: /Alex/ }).closest('tr');
 
@@ -576,6 +601,37 @@ describe('ReviewStatsContent', () => {
       expect(emptyRow()).toBeNull();
       expect(screen.getByText(/Showing 1 of 1 reviewers/)).toBeInTheDocument();
     });
+  });
+
+  test('with the real Provider: the cards compare the dates with the same number of days just before', () => {
+    const approval = (number, at) => ({
+      prNumber: String(number),
+      data: { number: String(number), title: `PR ${number}`, authorLogin: 'author', reviews: [{ authorLogin: 'reviewer', state: 'APPROVED', submittedAt: at }] },
+    });
+    const payload = {
+      byPrNumber: {
+        1: approval(1, '2026-07-05T00:00:00Z'),
+        2: approval(2, '2026-07-06T00:00:00Z'),
+        3: approval(3, '2026-07-07T00:00:00Z'),
+        4: approval(4, '2026-06-25T00:00:00Z'),
+        5: approval(5, '2026-06-01T00:00:00Z'),
+      },
+    };
+    render(
+      <TabStateContext.Provider value={{ activeDataTab: 'review-stats', setActiveDataTab: () => {} }}>
+        <PrDataProvider
+          initialPayload={payload}
+          initialStatsViewState={{ sortBy: 'reviews', filterMode: 'all', topN: 12, minComments: 0, startDate: '2026-07-01', endDate: '2026-07-10' }}
+        >
+          <ReviewStatsProvider>
+            <ReviewStatsContent />
+          </ReviewStatsProvider>
+        </PrDataProvider>
+      </TabStateContext.Provider>,
+    );
+    const card = screen.getByRole('group', { name: 'PRs' });
+    expect(card).toHaveTextContent('up 2 from the previous 10 days');
+    expect(card.querySelector('.stat-card-change')).toHaveAttribute('title', '1 between Jun 21, 2026 and Jun 30, 2026');
   });
 
   describe('how each number is counted, on hover and focus', () => {

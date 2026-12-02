@@ -41,6 +41,7 @@
 
 import React, { useMemo, useRef, useState, type ReactNode } from 'react';
 import { StatsVisuals } from './StatsVisuals';
+import { describeStatsChange, type PreviousStatsPeriod } from '../helpers/stats-period.helpers.ts';
 import { usePrData } from '../state/PrDataContext';
 import { useReviewStats, type ReviewStatsValue } from '../state/ReviewStatsContext';
 import { useIsTabPanelVisible } from '../state/useIsTabPanelVisible';
@@ -75,7 +76,11 @@ const { getUserInitials } = createPrUserInitialsHelpers();
 type SourceFormatter = (item: StatsSource) => string;
 // activeReviewerCount: reviewers with any activity in the date range,
 // before Show and Minimum comments.
-type ControlledStats = ReturnType<ReviewStatsValue['applyStatsControls']> & { activeReviewerCount: number };
+type ControlledStats = ReturnType<ReviewStatsValue['applyStatsControls']> & {
+  activeReviewerCount: number;
+  // The same summary for the range of the same length just before the dates.
+  previous: { summary: ReturnType<ReviewStatsValue['buildReviewerStats']>['summary']; period: PreviousStatsPeriod } | null;
+};
 
 function SourceItemRow({ item, detailText }: { item: StatsSource; detailText: string }) {
   const navigateToPrInTable = useNavigateToPrInTable();
@@ -158,15 +163,27 @@ interface StatCardProps {
   detail?: string;
   sources?: StatsSource[];
   formatter: SourceFormatter;
+  // The same number for the range of the same length just before the dates.
+  before?: { value: number; period: PreviousStatsPeriod } | null;
 }
 
-function StatCard({ label, explanation, value, detail, sources, formatter }: StatCardProps) {
+function StatCard({ label, explanation, value, detail, sources, formatter, before }: StatCardProps) {
+  const change = before ? describeStatsChange(Number(value) || 0, before.value, before.period.days) : null;
   return (
     <div className="stat-card" role="group" aria-label={label}>
       <Explained explanation={explanation} className="stat-card-label">
         {label}
       </Explained>
       <span className="stat-card-value">{value}</span>
+      {change && before && (
+        <span
+          className="stat-card-change"
+          data-direction={change.direction}
+          title={`${before.value} between ${formatStatsDate(before.period.range.startDate || '')} and ${formatStatsDate(before.period.range.endDate || '')}`}
+        >
+          {change.text}
+        </span>
+      )}
       {detail && <span className="stat-card-detail">{detail}</span>}
       <SourcesDetails items={sources} formatter={formatter} />
     </div>
@@ -350,8 +367,14 @@ function ReviewerRow({
 
 export function ReviewStatsContent() {
   const { payload } = usePrData();
-  const { statsViewState, buildReviewerStats, applyStatsControls, getNormalizedStatsDateRange, renderActivityTrendNote } =
-    useReviewStats();
+  const {
+    statsViewState,
+    buildReviewerStats,
+    applyStatsControls,
+    getNormalizedStatsDateRange,
+    renderActivityTrendNote,
+    buildPreviousPeriodStats,
+  } = useReviewStats();
   const hasPickedReviewers = Array.isArray(statsViewState?.reviewers) && statsViewState.reviewers.length > 0;
   const rows = useMemo(() => Object.values(payload?.byPrNumber || {}), [payload]);
   const actorsMap = payload?.actorsMap || {};
@@ -384,10 +407,15 @@ export function ReviewStatsContent() {
     }
     const currentActorsMap = payload?.actorsMap || {};
     const { summary, reviewerRows } = buildReviewerStats(currentRows, currentActorsMap);
-    const computed = { ...applyStatsControls({ summary, reviewerRows }), activeReviewerCount: reviewerRows.length };
+    const previous = buildPreviousPeriodStats(currentRows, currentActorsMap);
+    const computed = {
+      ...applyStatsControls({ summary, reviewerRows }),
+      activeReviewerCount: reviewerRows.length,
+      previous: previous ? { summary: previous.stats.summary, period: previous.period } : null,
+    };
     lastStatsRef.current = computed;
     return computed;
-  }, [payload, buildReviewerStats, applyStatsControls, isVisible]);
+  }, [payload, buildReviewerStats, applyStatsControls, buildPreviousPeriodStats, isVisible]);
 
   if (!stats) {
     return <p className="stats-empty">No filtered rows available for review statistics.</p>;
@@ -405,6 +433,7 @@ export function ReviewStatsContent() {
       <div className="stats-grid">
         <StatCard
           label="PRs"
+          before={stats.previous && { value: stats.previous.summary.rows, period: stats.previous.period }}
           explanation={REVIEW_STATS_CARD_EXPLANATIONS.prs}
           value={String(stats.summary.rows)}
           detail={describePrsCard(Boolean(dateRange.startDate || dateRange.endDate), hasPickedReviewers)}
@@ -416,6 +445,7 @@ export function ReviewStatsContent() {
         />
         <StatCard
           label="Comments on others' PRs"
+          before={stats.previous && { value: stats.previous.summary.commentsOnOthersPrs, period: stats.previous.period }}
           explanation={REVIEW_STATS_CARD_EXPLANATIONS.commentsOnOthersPrs}
           value={String(stats.summary.commentsOnOthersPrs)}
           detail="Top-level and thread comments combined"
@@ -424,6 +454,7 @@ export function ReviewStatsContent() {
         />
         <StatCard
           label="Approvals"
+          before={stats.previous && { value: stats.previous.summary.approvals, period: stats.previous.period }}
           explanation={REVIEW_STATS_CARD_EXPLANATIONS.approvals}
           value={String(stats.summary.approvals)}
           detail={`${stats.summary.riskyApprovals} risky | ${stats.summary.highRiskApprovals} high-risk`}
@@ -432,6 +463,7 @@ export function ReviewStatsContent() {
         />
         <StatCard
           label="Comment usefulness"
+          before={stats.previous && { value: stats.previous.summary.usefulnessSignals, period: stats.previous.period }}
           explanation={REVIEW_STATS_CARD_EXPLANATIONS.usefulness}
           value={String(stats.summary.usefulnessSignals)}
           detail={`${stats.summary.commentsFollowedByAuthorCommit} comments were followed by author commits`}
