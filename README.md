@@ -370,6 +370,8 @@ npm run backfill:missing -- --max-prs 50 --delay-ms 3000
 npm run backfill:missing:bg
 ```
 
+Response times in Review stats need when each review was asked for, which rows keep from their next refresh. To fill them in for PRs opened in the last 180 days (or `--review-request-times 90` for 90), refresh those rows: `npm run backfill:missing -- --review-request-times --max-prs 50` (each run refreshes up to `--max-prs`; run it again until it finds none), or in the background with `BACKFILL_EXTRA_ARGS=--review-request-times npm run backfill:missing:bg`.
+
 From repository root, `npm test` also runs JSON Schema validation for latest-run `view-prs` persisted rows before route/scheduler tests.
 
 ### Backfill missing/old rows

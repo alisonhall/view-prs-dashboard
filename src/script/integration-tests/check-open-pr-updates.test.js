@@ -221,7 +221,7 @@ describe("check-open-pr-updates shell helper behavior", () => {
     expect(computePrRow({ pr: { number: 1 }, viewedFilesStats: stats, readyForReviewAt: "" }).row).not.toHaveProperty("readyForReviewAt");
   });
 
-  test("when each reviewer was asked for a review goes on the row, oldest first; none when not fetched", () => {
+  test("when each reviewer was asked for a review goes on the row, oldest first; [] when fetched with none, nothing when not fetched", () => {
     const stats = { viewedFiles: 0, changedFiles: 0 };
     const requests = [
       { login: "dave", requestedAt: "2026-07-03T09:00:00Z" },
@@ -233,6 +233,7 @@ describe("check-open-pr-updates shell helper behavior", () => {
       { login: "dave", requestedAt: "2026-07-03T09:00:00Z" },
     ]);
     expect(computePrRow({ pr: { number: 1 }, viewedFilesStats: stats }).row).not.toHaveProperty("reviewRequestTimes");
+    expect(computePrRow({ pr: { number: 1 }, viewedFilesStats: stats, reviewRequestEvents: [] }).row.reviewRequestTimes).toEqual([]);
   });
 
   test("a row's source fingerprint is a versioned SHA-256 digest", () => {

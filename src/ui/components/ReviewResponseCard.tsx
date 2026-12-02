@@ -55,7 +55,13 @@ export function ReviewResponseCard({ rows, actorsMap = {}, now = Date.now() }: {
       <p className="stats-graph-subtitle">
         {waiting === 1 ? '1 review request is' : `${waiting} review requests are`} waiting now, on open PRs. Time to respond: from
         when they were asked for a review to their first review or comment after it, for asks in the dates.
-        {!summary.hasRequestTimes && ' Response times show once PRs are refreshed (rows keep when each review was asked for from then).'}
+        {!summary.hasRequestTimes && (
+          <>
+            {' '}
+            Response times show as PRs are refreshed (rows keep when each review was asked for from then). To fill them in now, run{' '}
+            <code>npm run backfill:missing -- --review-request-times</code>.
+          </>
+        )}
       </p>
       <div className="review-matrix-scroll">
         <table className="review-response-table">

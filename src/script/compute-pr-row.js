@@ -1101,8 +1101,9 @@ const computePrRow = (input) => {
     // wait for a first review doesn't count its time as a draft.
     ...(readyForReviewAt ? { readyForReviewAt } : {}),
     // When each reviewer was asked for a review, oldest first: for how
-    // long they take to respond (only on rows fetched since this was kept).
-    ...(reviewRequestTimes && reviewRequestTimes.length ? { reviewRequestTimes } : {}),
+    // long they take to respond (only on rows fetched since this was kept;
+    // [] when fetched with none, so a backfill knows the row has them).
+    ...(reviewRequestTimes ? { reviewRequestTimes } : {}),
     sourceUpdatedAt,
     sourceFingerprint,
     sourceBranch,
