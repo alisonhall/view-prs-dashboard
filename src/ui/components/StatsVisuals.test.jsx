@@ -70,4 +70,14 @@ describe('StatsVisuals', () => {
     screen.getByText('Top reviewers by approvals').click();
     expect(setStatsViewState).toHaveBeenCalledWith({ sortBy: 'approvals' });
   });
+
+  test('given PRs with reviews by others, when rendering, then Who reviews whom shows a cell per reviewer and author', () => {
+    const rows = [
+      { repo: 'acme/web', prNumber: '1', data: { authorLogin: 'ana', reviews: [{ authorLogin: 'alex', submittedAt: '2026-07-01T10:00:00Z', state: 'APPROVED' }] } },
+    ];
+    renderVisuals({ stats: { reviewerRows: buildReviewerRows() }, rows });
+    const grid = screen.getByRole('table', { name: 'Who reviews whom: PRs they reviewed or commented on' });
+    expect(grid).toHaveTextContent('alex');
+    expect(screen.getByTitle("alex on ana's PRs: 1 PRs they reviewed or commented on")).toHaveTextContent('1');
+  });
 });
