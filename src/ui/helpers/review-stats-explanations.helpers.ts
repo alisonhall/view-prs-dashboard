@@ -31,5 +31,4 @@ export const REVIEW_STATS_COLUMN_EXPLANATIONS = {
   commentsFollowedByAuthorCommit: "Their comments the PR's author committed after.",
   resolvedThreadComments: 'Their comments in review threads that are now resolved.',
   prCount: "Others' PRs they commented on, reviewed or approved.",
-  sources: 'The PRs behind their numbers.',
 } as const;

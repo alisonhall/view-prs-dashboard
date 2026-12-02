@@ -401,3 +401,101 @@
 .author-waiting-list {
   max-height: none;
 }
+
+/* A person's comments, grouped by PR (PersonCommentList): Review stats'
+   comment cells and the Authors view's Comments. */
+.person-comment-groups,
+.person-comment-items,
+.person-comment-thread {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.person-comment-groups {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.person-comment-group .person-comment-pr {
+  margin: 0;
+  max-height: none;
+  font-weight: 600;
+}
+
+.person-comment-items {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+  padding-left: var(--space-3);
+  border-left: 2px solid var(--color-border);
+}
+
+.person-comment {
+  min-width: 0;
+}
+
+.person-comment-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px var(--space-2);
+  margin: 0 0 2px;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.person-comment-where {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+.person-comment-badge {
+  padding: 0 6px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 999px;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+}
+
+.person-comment-badge[data-tone="resolved"] {
+  border-color: var(--color-success);
+  color: var(--color-success);
+}
+
+.person-comment-link {
+  margin-left: auto;
+}
+
+.person-comment-body {
+  overflow-wrap: anywhere;
+}
+
+.person-comment-body > :first-child {
+  margin-top: 0;
+}
+
+.person-comment-body > :last-child {
+  margin-bottom: 0;
+}
+
+.person-comment-thread {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+}
+
+.person-comment-thread-item[data-own="true"] {
+  margin: -4px;
+  padding: 4px;
+  border-radius: var(--radius-sm);
+  background: var(--color-accent-subtle);
+}
+
+.person-comment-thread-toggle {
+  margin-top: 2px;
+  font-size: var(--font-size-sm);
+}

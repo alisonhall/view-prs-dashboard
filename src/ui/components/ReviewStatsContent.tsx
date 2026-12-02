@@ -54,6 +54,7 @@ import { AuthorLink } from './AuthorLink';
 import { Button } from './ui/Button';
 import { MultiSelectDropdown } from './ui/MultiSelectDropdown';
 import { Tooltip } from './ui/Tooltip';
+import { ReviewerCellPanel, REVIEWER_CELL_KINDS } from './ReviewerCellPanel';
 import { createPrFormattingHelpers } from '../helpers/pr-formatting.helpers.ts';
 import { createPrUserInitialsHelpers } from '../helpers/pr-user-initials.helpers.ts';
 import {
@@ -72,7 +73,6 @@ const { getUserInitials } = createPrUserInitialsHelpers();
 
 // The extra text after a source's PR (e.g. "3 comments").
 type SourceFormatter = (item: StatsSource) => string;
-type SourceSection = [label: string, items: StatsSource[], formatter: SourceFormatter];
 // activeReviewerCount: reviewers with any activity in the date range,
 // before Show and Minimum comments.
 type ControlledStats = ReturnType<ReviewStatsValue['applyStatsControls']> & { activeReviewerCount: number };
@@ -169,37 +169,6 @@ function StatCard({ label, explanation, value, detail, sources, formatter }: Sta
       <span className="stat-card-value">{value}</span>
       {detail && <span className="stat-card-detail">{detail}</span>}
       <SourcesDetails items={sources} formatter={formatter} />
-    </div>
-  );
-}
-
-const getReviewerSourceSections = (reviewer: ReviewerRowData): SourceSection[] =>
-  (
-    [
-      ['Comments', reviewer.sources.comments, (item) => `${item.count} comments`],
-      ['Reviews', reviewer.sources.reviews, (item) => `${item.count} reviews (${item.approvals} approvals)`],
-      [
-        'Risky approvals',
-        reviewer.sources.riskyApprovals,
-        (item) => `approved ${formatIsoDatetime(item.approvedAt || '-')}`,
-      ],
-      ['Useful signals', reviewer.sources.usefulnessSignals, (item) => `${item.count} usefulness signals`],
-    ] satisfies SourceSection[]
-  ).filter(([, items]) => Array.isArray(items) && items.length > 0);
-
-function ReviewerSourcesContent({ sections }: { sections: SourceSection[] }) {
-  return (
-    <div className="stats-sources-group">
-      {sections.map(([label, items, formatter]) => (
-        <React.Fragment key={label}>
-          <div className="stats-sources-group-title">{label}</div>
-          <div className="stats-sources-list">
-            {items.map((item, index) => (
-              <SourceItemRow key={index} item={item} detailText={formatter(item)} />
-            ))}
-          </div>
-        </React.Fragment>
-      ))}
     </div>
   );
 }
@@ -319,44 +288,62 @@ function ReviewerIdentity({ reviewer }: { reviewer: ReviewerRowData }) {
   );
 }
 
-function ReviewerRow({ reviewer, columnKeys }: { reviewer: ReviewerRowData; columnKeys: string[] }) {
-  const [expanded, setExpanded] = useState(false);
-  const sections = getReviewerSourceSections(reviewer);
-  const hasSources = sections.length > 0;
-  const showsSources = columnKeys.includes('sources');
+// The cell open below its row: whose, and which column.
+interface OpenCell {
+  login: string;
+  key: string;
+}
 
+function ReviewerRow({
+  reviewer,
+  columnKeys,
+  openKey,
+  onToggleCell,
+}: {
+  reviewer: ReviewerRowData;
+  columnKeys: string[];
+  // The column whose cell is open in this row ('' for none).
+  openKey: string;
+  onToggleCell: (key: string) => void;
+}) {
+  const name = String(reviewer.name || reviewer.login);
+  const open = Boolean(openKey) && columnKeys.includes(openKey);
   return (
     <>
-      <tr>
+      <tr data-open={open ? 'true' : undefined}>
         <th scope="row">
           <ReviewerIdentity reviewer={reviewer} />
         </th>
-        {columnKeys.map((key) =>
-          key === 'sources' ? (
-            <td key={key} className="stats-sources-cell">
-              {hasSources ? (
+        {columnKeys.map((key) => {
+          const value = Number(reviewer[key as keyof ReviewerRowData] ?? 0) || 0;
+          const label = REVIEW_STATS_COLUMN_CATALOG.find((column) => column.key === key)?.label ?? key;
+          const isOpen = open && openKey === key;
+          return (
+            <td key={key} className={isOpen ? 'stats-cell-open' : undefined}>
+              {value > 0 && REVIEWER_CELL_KINDS[key] ? (
                 <button
                   type="button"
-                  className="stats-sources-toggle"
-                  aria-expanded={expanded ? 'true' : 'false'}
-                  onClick={() => setExpanded((previous) => !previous)}
+                  className="stats-cell-button"
+                  aria-expanded={isOpen ? 'true' : 'false'}
+                  aria-label={`${label}: ${value}. ${isOpen ? 'Hide' : 'Show'} what ${name}'s count is made of`}
+                  onClick={() => onToggleCell(key)}
                 >
-                  {expanded ? 'Hide sources' : 'Show sources'}
+                  {value}
                 </button>
               ) : (
-                '-'
+                String(value)
               )}
             </td>
-          ) : (
-            <td key={key}>{String(reviewer[key as keyof ReviewerRowData] ?? 0)}</td>
-          ),
-        )}
+          );
+        })}
       </tr>
-      <tr className="stats-sources-row" hidden={!expanded || !showsSources}>
-        <td colSpan={columnKeys.length + 1} className="stats-sources-row-cell">
-          {hasSources ? <ReviewerSourcesContent sections={sections} /> : 'No sources'}
-        </td>
-      </tr>
+      {open && (
+        <tr className="stats-cell-row">
+          <td colSpan={columnKeys.length + 1} className="stats-cell-row-cell">
+            <ReviewerCellPanel reviewer={reviewer} cellKey={openKey} onClose={() => onToggleCell(openKey)} />
+          </td>
+        </tr>
+      )}
     </>
   );
 }
@@ -372,6 +359,7 @@ export function ReviewStatsContent() {
   const lastStatsRef = useRef<ControlledStats | null>(null);
   const tableRef = useRef<HTMLTableElement>(null);
   const { choices: columnChoices, setColumnShown } = useReviewStatsColumns();
+  const [openCell, setOpenCell] = useState<OpenCell | null>(null);
   const columnKeys = shownColumnKeys(columnChoices);
 
   // Memoized on [payload, buildReviewerStats, applyStatsControls, isVisible]
@@ -490,7 +478,16 @@ export function ReviewStatsContent() {
               />
             ) : (
               stats.reviewerRows.map((reviewer) => (
-                <ReviewerRow key={reviewer.login || reviewer.name} reviewer={reviewer} columnKeys={columnKeys} />
+                <ReviewerRow
+                  key={reviewer.login || reviewer.name}
+                  reviewer={reviewer}
+                  columnKeys={columnKeys}
+                  openKey={openCell && openCell.login === (reviewer.login || reviewer.name) ? openCell.key : ''}
+                  onToggleCell={(key) => {
+                    const id = String(reviewer.login || reviewer.name);
+                    setOpenCell((previous) => (previous?.login === id && previous.key === key ? null : { login: id, key }));
+                  }}
+                />
               ))
             )}
           </tbody>

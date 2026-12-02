@@ -37,7 +37,6 @@ export const REVIEW_STATS_COLUMN_CATALOG: ReadonlyArray<ReviewStatsColumnEntry> 
     explanation: EXPLAINED.resolvedThreadComments,
   },
   { key: 'prCount', label: 'PRs touched', defaultShown: true, explanation: EXPLAINED.prCount },
-  { key: 'sources', label: 'Sources', defaultShown: false, explanation: EXPLAINED.sources },
 ];
 
 export const REVIEW_STATS_COLUMNS_OVERRIDE_KEY = 'reviewStatsColumns';
