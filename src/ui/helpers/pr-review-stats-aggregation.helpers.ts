@@ -6,6 +6,11 @@ import type {
   ResolveActorDisplayName,
 } from "./pr-actor-identity.helpers.ts";
 import type { StatsDateRange } from "./pr-review-stats-date-bucketing.helpers.ts";
+import { isBotActor } from "./bot-actors.helpers.ts";
+
+// A comment counts as acted on when the PR's author committed within this
+// long after it: a commit weeks later isn't a sign it was about the comment.
+export const USEFUL_COMMENT_COMMIT_WINDOW_MS = 2 * 24 * 60 * 60 * 1000;
 
 // Review statistics' numbers: each PR's metrics with every count coerced
 // to a number, the per-reviewer stats table (comments, usefulness
@@ -399,6 +404,7 @@ const createPrReviewStatsAggregationHelpers = ({
         (event) =>
           normalizeActorLoginSafe(event?.actor) !==
             String(rowAuthorKey || "").trim() &&
+          !isBotActor(event?.actor) &&
           isWithinStatsDateRangeSafe(event?.occurredAt, range) &&
           isPickedReviewer(event?.actor),
       );
@@ -406,11 +412,13 @@ const createPrReviewStatsAggregationHelpers = ({
         (review) =>
           normalizeActorLoginSafe(review?.authorLogin) !==
             String(rowAuthorKey || "").trim() &&
+          !isBotActor(review?.authorLogin, review?.authorName) &&
           isWithinStatsDateRangeSafe(review?.submittedAt, range) &&
           isPickedReviewer(review?.authorLogin),
       );
       const filteredApprovals = asArraySafe(metrics.approvals).filter(
         (approval) =>
+          !isBotActor(approval?.login, approval?.name) &&
           isWithinStatsDateRangeSafe(approval?.approvedAt, range) &&
           isPickedReviewer(approval?.login),
       );
@@ -418,9 +426,13 @@ const createPrReviewStatsAggregationHelpers = ({
         if (thread?.isResolved === true) {
           return false;
         }
+        // A thread only bots commented in isn't a review conversation.
         const comments = asArraySafe(thread?.comments).filter(
-          (comment) => pickedReviewers.size === 0 || isPickedReviewer(comment?.authorLogin),
+          (comment) =>
+            !isBotActor(comment?.authorLogin, comment?.authorName) &&
+            (pickedReviewers.size === 0 || isPickedReviewer(comment?.authorLogin)),
         );
+        if (comments.length === 0) return false;
         if (!range.start && !range.end) {
           return comments.length > 0 || pickedReviewers.size === 0;
         }
@@ -484,35 +496,27 @@ const createPrReviewStatsAggregationHelpers = ({
           commentStat.resolvedThreadCount += 1;
         }
 
-        const followingAuthorCommits = asArraySafe(row.activityEvents).filter(
-          (activityEvent) =>
-            activityEvent?.type === "commit" &&
-            normalizeActorLoginSafe(activityEvent?.actor) ===
-              String(rowAuthorKey || "").trim() &&
-            String(activityEvent?.occurredAt || "") >
-              String(event?.occurredAt || ""),
-        );
-        if (followingAuthorCommits.length > 0) {
-          commentStat.followedByAuthorCommitCount += 1;
-          const within24h = followingAuthorCommits.some((activityEvent) => {
-            const commentTime = Date.parse(String(event?.occurredAt || ""));
-            const commitTime = Date.parse(
-              String(activityEvent?.occurredAt || ""),
-            );
-            return (
-              Number.isFinite(commentTime) &&
-              Number.isFinite(commitTime) &&
-              commitTime - commentTime <= 24 * 60 * 60 * 1000
-            );
-          });
-          if (within24h) {
-            commentStat.followedByAuthorCommitWithin24hCount += 1;
-          }
+        // How long after the comment the PR's author next committed.
+        const commentTime = Date.parse(String(event?.occurredAt || ""));
+        const commitDelays = asArraySafe(row.activityEvents)
+          .filter(
+            (activityEvent) =>
+              activityEvent?.type === "commit" &&
+              normalizeActorLoginSafe(activityEvent?.actor) ===
+                String(rowAuthorKey || "").trim(),
+          )
+          .map((activityEvent) => Date.parse(String(activityEvent?.occurredAt || "")) - commentTime)
+          .filter((delay) => Number.isFinite(delay) && delay > 0);
+        const actedOn = commitDelays.some((delay) => delay <= USEFUL_COMMENT_COMMIT_WINDOW_MS);
+        if (actedOn) commentStat.followedByAuthorCommitCount += 1;
+        if (commitDelays.some((delay) => delay <= 24 * 60 * 60 * 1000)) {
+          commentStat.followedByAuthorCommitWithin24hCount += 1;
         }
-        commentStat.usefulnessSignals =
-          commentStat.resolvedThreadCount +
-          commentStat.followedByAuthorCommitCount +
-          commentStat.followedByAuthorCommitWithin24hCount;
+        // A useful comment: its thread was resolved, or the author
+        // committed soon after it. Each comment counts once.
+        if (event?.conversationResolved === true || actedOn) {
+          commentStat.usefulnessSignals += 1;
+        }
       });
 
       const reviewsByActor = new Map<string, ReviewStat>();

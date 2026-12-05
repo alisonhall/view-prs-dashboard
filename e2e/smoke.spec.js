@@ -2323,7 +2323,7 @@ test("after View in table from Review stats, Back returns there; showing another
   await startDateInput.fill("");
   await startDateInput.blur();
   const prsCard = page.getByRole("group", { name: "PRs", exact: true });
-  await prsCard.getByText(/^Show sources \(/).click();
+  await prsCard.getByText(/^Show the (PR|\d+ PRs)$/).click();
   const viewInTable = prsCard.getByRole("button", { name: "View in table", exact: true }).first();
   await viewInTable.click();
 
@@ -3710,7 +3710,7 @@ test("React-owned Review Stats content renders cards/table and \"View in table\"
   await startDateInput.blur();
 
   const contentRoot = page.getByRole("region", { name: "Review statistics", exact: true, includeHidden: true });
-  for (const cardName of ["PRs", "Comments on others' PRs", "Approvals", "Comment usefulness"]) {
+  for (const cardName of ["PRs", "Comments on others' PRs", "Approvals", "Useful comments"]) {
     await expect(contentRoot.getByRole("group", { name: cardName, exact: true })).toBeVisible();
   }
 
@@ -3718,7 +3718,7 @@ test("React-owned Review Stats content renders cards/table and \"View in table\"
   await expect(filteredRowsCard.getByText("3", { exact: true })).toBeVisible();
   await expect(filteredRowsCard).toContainText("Every stored PR");
 
-  await filteredRowsCard.getByText(/^Show sources \(/).click();
+  await filteredRowsCard.getByText(/^Show the (PR|\d+ PRs)$/).click();
   const viewInTableButton = filteredRowsCard.getByRole("button", { name: "View in table", exact: true }).first();
   await expect(viewInTableButton).toBeVisible();
   await viewInTableButton.click();

@@ -1,5 +1,6 @@
 import type { PrActivityEvent, PrEntry, ReviewThread, ReviewThreadComment } from "../types/pr-data.ts";
 import type { GetPreferredActorKey, NormalizeActorLogin } from "./pr-actor-identity.helpers.ts";
+import { USEFUL_COMMENT_COMMIT_WINDOW_MS } from "./pr-review-stats-aggregation.helpers.ts";
 
 // The comments one person wrote on stored PRs (top-level and in review
 // threads, from each PR's commentEvents), each with the PR it's on and,
@@ -23,7 +24,8 @@ export interface PersonComment {
   thread: ReviewThread | null;
   // A thread comment whose thread is resolved.
   resolved: boolean;
-  // Whether the PR's author pushed a commit after it.
+  // Whether the PR's author pushed a commit within 2 days after it (as
+  // Review stats counts a comment acted on).
   followedByAuthorCommit: boolean;
 }
 
@@ -98,7 +100,10 @@ export const collectPersonComments = (
         line: threadComment?.line ?? threadComment?.originalLine ?? null,
         thread,
         resolved: event?.conversationResolved === true || thread?.isResolved === true,
-        followedByAuthorCommit: authorCommitTimes.some((time) => time > String(event?.occurredAt || "")),
+        followedByAuthorCommit: authorCommitTimes.some((time) => {
+          const delay = Date.parse(time) - Date.parse(String(event?.occurredAt || ""));
+          return delay > 0 && delay <= USEFUL_COMMENT_COMMIT_WINDOW_MS;
+        }),
       });
     });
   }

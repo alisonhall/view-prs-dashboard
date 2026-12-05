@@ -73,7 +73,7 @@ export const REVIEWER_CELL_KINDS: Record<string, CellKind> = {
   },
   usefulnessSignals: {
     sources: (r) => each(r.sources.usefulnessSignals),
-    unit: 'signal',
+    unit: 'useful comment',
     comments: { keep: (comment) => comment.resolved || comment.followedByAuthorCommit },
   },
   reviews: { sources: (r) => each(r.sources.reviews), unit: 'review', reviews: () => true },

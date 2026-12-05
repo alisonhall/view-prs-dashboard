@@ -148,6 +148,18 @@ describe('buildAuthorStats: sources, team and range', () => {
     expect(team).toMatchObject({ firstReviewMs: 7 * H, mergeMs: null, size: 50, changesRequestedShare: 0.5 });
   });
 
+  test("bots' PRs (dependabot's) are left out of the team's figures, and bots' reviews of everything", () => {
+    const withBots = [
+      ...rows,
+      pr(5, { authorLogin: 'dependabot', reviews: [review('ana', '2026-07-01T00:01:00Z')], additions: 2 }),
+      pr(6, { authorLogin: 'renovate[bot]', additions: 1 }),
+      pr(7, { authorLogin: 'bo', reviews: [review('github-actions', '2026-07-01T00:05:00Z')], additions: 50 }),
+    ];
+    const { team } = buildAuthorStats(withBots, 'ana', key);
+    // As before: PR 7's only review is a bot's, so it has no first review.
+    expect(team).toMatchObject({ firstReviewMs: 7 * H, size: 50 });
+  });
+
   test('with a start, only PRs opened since then count, for the author and the team', () => {
     const since = authorStatsRangeStart('90d', Date.parse('2026-07-15T00:00:00Z'));
     const stats = buildAuthorStats(rows, 'ana', key, { since });

@@ -13,7 +13,7 @@ import {
   createPrReviewStatsDateBucketingHelpers,
   type StatsDateRange,
 } from '../helpers/pr-review-stats-date-bucketing.helpers.ts';
-import { previousStatsPeriod } from '../helpers/stats-period.helpers.ts';
+import { previousStatsPeriod, statsRangeOfDates } from '../helpers/stats-period.helpers.ts';
 
 const { toCount } = createPrFormattingHelpers();
 const { formatTitleWithIcons } = createPrStatusDisplayHelpers();
@@ -37,15 +37,8 @@ export function ReviewStatsProvider({ children }: { children?: ReactNode }) {
 
   const value = useMemo<ReviewStatsValue>(() => {
     const getNormalizedStatsDateRange = () => {
-      const rawStart = String(statsViewState?.startDate || '').trim();
-      const rawEnd = String(statsViewState?.endDate || '').trim();
-      const start = rawStart ? `${rawStart}T00:00:00Z` : '';
-      const end = rawEnd ? `${rawEnd}T23:59:59Z` : '';
-
-      if (start && end && start > end) {
-        return { start: `${rawEnd}T00:00:00Z`, end: `${rawStart}T23:59:59Z`, startDate: rawEnd, endDate: rawStart };
-      }
-      return { start, end, startDate: rawStart, endDate: rawEnd };
+      // From the start date's local midnight to the end date's last second.
+      return statsRangeOfDates(String(statsViewState?.startDate || '').trim(), String(statsViewState?.endDate || '').trim());
     };
 
     const isWithinStatsDateRange = (isoValue: unknown, range: StatsDateRange = getNormalizedStatsDateRange()) => {

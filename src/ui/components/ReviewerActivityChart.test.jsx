@@ -73,7 +73,7 @@ describe('ReviewerActivityChart', () => {
 
     expect(screen.getByText('Custom title')).toBeInTheDocument();
     expect(screen.getByText('Custom subtitle')).toBeInTheDocument();
-    expect(screen.getByText('Author')).toBeInTheDocument();
+    expect(screen.getByText('Reviewer')).toBeInTheDocument();
     expect(screen.getByText('Total')).toBeInTheDocument();
     expect(document.querySelector('[title="Alex: 6 total events"]')).toBeInTheDocument();
     expect(document.querySelector('[title="Jamie: 1 total events"]')).toBeInTheDocument();
@@ -81,8 +81,9 @@ describe('ReviewerActivityChart', () => {
 
   test('given default titles, when rendering, then default title/subtitle text is used', () => {
     renderChart({ chartData: buildChartData() });
-    expect(screen.getByText('Activity over time per author')).toBeInTheDocument();
-    expect(screen.getByText('Heatmap + line trends for top 2 authors over time.')).toBeInTheDocument();
+    expect(screen.getByText('Activity over time per reviewer')).toBeInTheDocument();
+    expect(screen.getByText("The 2 busiest reviewers' comments and reviews on other people's PRs, by day, in the dates.")).toBeInTheDocument();
+    expect(screen.getByText(/Bots are left out/)).toBeInTheDocument();
   });
 
   test('given a legend button, when clicked, then it toggles selected (active) styling', async () => {
