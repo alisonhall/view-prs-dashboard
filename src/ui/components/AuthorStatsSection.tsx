@@ -260,8 +260,12 @@ export function AuthorStatsSection() {
       rows.some((entry) => {
         const data = entry?.data || {};
         if (getPreferredActorKey(data.authorLogin, data.author) === selectedAuthorLogin) return true;
-        return (Array.isArray(data.reviews) ? data.reviews : []).some(
-          (review) => getPreferredActorKey(review?.authorLogin, review?.authorName) === selectedAuthorLogin,
+        // Or a review of, or comment on, someone else's (their response
+        // counts either).
+        return (
+          (Array.isArray(data.reviews) ? data.reviews : []).some(
+            (review) => getPreferredActorKey(review?.authorLogin, review?.authorName) === selectedAuthorLogin,
+          ) || (Array.isArray(data.commentEvents) ? data.commentEvents : []).some((event) => getPreferredActorKey(event?.actor) === selectedAuthorLogin)
         );
       }),
     [rows, selectedAuthorLogin, getPreferredActorKey],

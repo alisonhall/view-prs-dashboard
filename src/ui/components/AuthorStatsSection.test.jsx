@@ -245,6 +245,18 @@ describe('AuthorStatsSection', () => {
     expect(card('PRs responded to')).toHaveTextContent('1approved 1');
   });
 
+  test('someone who only commented on others\' PRs still gets their response time', () => {
+    renderSection('lurker', {
+      'acme/web#90': {
+        repo: 'acme/web',
+        prNumber: '90',
+        data: { authorLogin: 'octocat', createdAt: '2026-07-01T00:00:00Z', commentEvents: [{ actor: 'lurker', channel: 'thread', occurredAt: '2026-07-01T03:00:00Z' }] },
+      },
+    }, {});
+    expect(card('PRs responded to')).toHaveTextContent('1approved 0');
+    expect(card('Their response time')).toHaveTextContent('3h');
+  });
+
   test('Over time and By size tables, with a bar per wait', () => {
     renderSection('octocat');
     const months = within(card('Over time')).getAllByRole('row').map((row) => row.textContent);

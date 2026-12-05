@@ -104,4 +104,11 @@ describe('buildReviewResponse', () => {
     expect(buildReviewResponse([row], deps).reviewers[0]?.responseMs).toEqual([64 * HOUR]);
     expect(buildReviewResponse([row], { ...deps, skipWeekends: true }).reviewers[0]?.responseMs).toEqual([16 * HOUR]);
   });
+
+  test('a request waiting since an unknown time is neither stale nor the longest wait', () => {
+    const now = Date.parse('2026-12-05T12:00:00Z');
+    const { reviewers } = buildReviewResponse([pr(9, 'open', { createdAt: '', requestedReviewers: [{ login: 'bo' }] })], { ...deps, now });
+    expect(reviewers[0]).toMatchObject({ staleCount: 0, longestFreshMs: null });
+    expect(reviewers[0]?.queue).toEqual([expect.objectContaining({ since: '', stale: false })]);
+  });
 });

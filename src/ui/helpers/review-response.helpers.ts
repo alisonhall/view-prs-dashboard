@@ -126,8 +126,10 @@ export const buildReviewResponse = (
   };
   const byTeam = new Map<string, ReviewerResponse>();
   const queueItem = (entry: PrEntry, since: string): ReviewQueueItem => {
-    const waitedMs = waitMs(Date.parse(since), now, { skipWeekends });
-    return { entry, since, waitedMs, stale: Date.parse(since) < now - STALE_MS };
+    const sinceMs = Date.parse(since);
+    // Unknown since when: not stale, and no wait to show.
+    if (!Number.isFinite(sinceMs)) return { entry, since: "", waitedMs: 0, stale: false };
+    return { entry, since, waitedMs: waitMs(sinceMs, now, { skipWeekends }), stale: sinceMs < now - STALE_MS };
   };
   let hasRequestTimes = false;
 
@@ -212,11 +214,13 @@ export const buildReviewResponse = (
   const finish = (reviewer: ReviewerResponse): ReviewerResponse => {
     const queue = [...reviewer.queue].sort((a, b) => (a.since || "~").localeCompare(b.since || "~"));
     const fresh = queue.filter((item) => !item.stale);
+    // The longest wait of those known.
+    const knownFresh = fresh.filter((item) => item.since);
     return {
       ...reviewer,
       queue,
       staleCount: queue.length - fresh.length,
-      longestFreshMs: fresh.length ? Math.max(...fresh.map((item) => item.waitedMs)) : null,
+      longestFreshMs: knownFresh.length ? Math.max(...knownFresh.map((item) => item.waitedMs)) : null,
     };
   };
   const reviewers = [...byReviewer.values()]

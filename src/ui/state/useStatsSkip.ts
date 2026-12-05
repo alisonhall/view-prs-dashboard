@@ -55,6 +55,8 @@ export function useStatsSkip(): StatsSkipState {
         extraBots: statsViewState?.extraBots,
         ...patch,
       });
+      // At once, so whatever counts before the next render already has them.
+      setExtraBotLogins(next.extraBots);
       setStatsViewState(next);
       try {
         window.localStorage.setItem(STATS_SKIP_STORAGE_KEY, JSON.stringify(next));
