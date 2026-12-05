@@ -21,6 +21,10 @@ export const localDateOf = (ms: number): string => {
 // in UTC without milliseconds - how GitHub writes its times, so the two
 // compare as strings. "" for no date.
 const toIsoSeconds = (date: Date) => (Number.isFinite(date.getTime()) ? date.toISOString().replace(/\.\d{3}Z$/, "Z") : "");
+// "2026-12", the local month of an instant (now by default): a month
+// chart's last point is unfinished when it's this month.
+export const localMonthOf = (ms: number = Date.now()): string => localDateOf(ms).slice(0, 7);
+
 export const localDayStartIso = (date: string): string => (date ? toIsoSeconds(new Date(`${date}T00:00:00`)) : "");
 export const localDayEndIso = (date: string): string => (date ? toIsoSeconds(new Date(`${date}T23:59:59`)) : "");
 

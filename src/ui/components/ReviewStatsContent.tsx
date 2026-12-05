@@ -501,8 +501,6 @@ export function ReviewStatsContent() {
         />
       </div>
 
-      <StatsVisuals stats={stats} rows={rows} actorsMap={actorsMap} />
-
       <div className="stats-table-bar">
         <MultiSelectDropdown
           listId="review-stats-columns"
@@ -562,6 +560,10 @@ export function ReviewStatsContent() {
       )}
 
       <p className="stats-note">{trendNoteText}</p>
+
+      {/* The table first: the charts below it add who waits on whom and
+          activity over time. */}
+      <StatsVisuals stats={stats} rows={rows} actorsMap={actorsMap} />
     </>
   );
 }

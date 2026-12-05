@@ -29,9 +29,6 @@ const { toCount } = createPrFormattingHelpers();
 // "62%" of a whole; "-" with none.
 const formatShare = (part: number, whole: number) => (whole > 0 ? `${Math.round((part / whole) * 100)}%` : '-');
 
-const sumReviewerMetric = (reviewerRows: ReviewerRow[], key: keyof ReviewerRow) =>
-  reviewerRows.reduce((total, reviewer) => total + toCount(reviewer?.[key]), 0);
-
 export interface StatsVisualsProps {
   stats?: Pick<ReviewerStats, 'reviewerRows'> | null;
   // The table rows the timelines are built from.
@@ -47,14 +44,6 @@ export function StatsVisuals({ stats, rows = [], actorsMap = {} }: StatsVisualsP
   if (!reviewerRows.length) {
     return null;
   }
-
-  const visibleTotals = [
-    { label: 'Comments', value: sumReviewerMetric(reviewerRows, 'comments'), tone: 'comments' },
-    { label: 'Reviews', value: sumReviewerMetric(reviewerRows, 'reviews'), tone: 'reviews' },
-    { label: 'Approvals', value: sumReviewerMetric(reviewerRows, 'approvals'), tone: 'approvals' },
-    { label: 'Useful comments', value: sumReviewerMetric(reviewerRows, 'usefulnessSignals'), tone: 'usefulness' },
-    { label: 'Risky approvals', value: sumReviewerMetric(reviewerRows, 'riskyApprovals'), tone: 'risk' },
-  ].filter((item) => item.value > 0);
 
   // Each "Top reviewers by…" list: the visible table rows, busiest first
   // by its own number (not the table's sort), at most 8.
@@ -117,7 +106,6 @@ export function StatsVisuals({ stats, rows = [], actorsMap = {} }: StatsVisualsP
   const reviewerApprovalsData = aggregateReviewerApprovalsTimeline(rows, actorsMap, range);
 
   const hasAnyContent =
-    visibleTotals.length > 0 ||
     topComments.length > 0 ||
     topApprovals.length > 0 ||
     topUsefulness.length > 0 ||
@@ -129,15 +117,22 @@ export function StatsVisuals({ stats, rows = [], actorsMap = {} }: StatsVisualsP
 
   return (
     <div className="stats-visuals">
-      <GraphCard title="Visible metric totals" subtitle="Based on the reviewers currently shown in the table" items={visibleTotals} onHeaderClick={() => setSortBy('comments')} />
-      <GraphCard title="Top reviewers by comments" subtitle="Comments on others' PRs, of the reviewers in the table" items={topComments} onHeaderClick={() => setSortBy('comments')} />
-      <GraphCard title="Top reviewers by approvals" subtitle="Approvals, split by how risky they were" items={topApprovals} onHeaderClick={() => setSortBy('approvals')} />
-      <GraphCard
-        title="Top reviewers by useful comments"
-        subtitle="Comments whose thread was resolved, or that the author committed within 2 days of"
-        items={topUsefulness}
-        onHeaderClick={() => setSortBy('usefulnessSignals')}
-      />
+      {(topComments.length > 0 || topApprovals.length > 0 || topUsefulness.length > 0) && (
+        // The table above has the same numbers, so these bars start folded.
+        <details className="stats-visuals-top">
+          <summary>Top reviewers as bars: comments, approvals and useful comments</summary>
+          <div className="stats-visuals-top-cards">
+            <GraphCard title="Top reviewers by comments" subtitle="Comments on others' PRs, of the reviewers in the table" items={topComments} onHeaderClick={() => setSortBy('comments')} />
+            <GraphCard title="Top reviewers by approvals" subtitle="Approvals, split by how risky they were" items={topApprovals} onHeaderClick={() => setSortBy('approvals')} />
+            <GraphCard
+              title="Top reviewers by useful comments"
+              subtitle="Comments whose thread was resolved, or that the author committed within 2 days of"
+              items={topUsefulness}
+              onHeaderClick={() => setSortBy('usefulnessSignals')}
+            />
+          </div>
+        </details>
+      )}
       <ReviewResponseCard rows={rows} actorsMap={actorsMap} />
       <ReviewMatrixCard rows={rows} actorsMap={actorsMap} />
       <ReviewerActivityChart

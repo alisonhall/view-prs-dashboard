@@ -26,8 +26,10 @@ import {
   buildAuthorComparison,
   topAuthorsByPrs,
   type AuthorCompareRow,
+  type TeamPerAuthor,
 } from '../helpers/author-compare.helpers.ts';
 import { formatWait, type TeamMedians } from '../helpers/author-stats.helpers.ts';
+import { localMonthOf } from '../helpers/stats-period.helpers.ts';
 import { createPrUserInitialsHelpers } from '../helpers/pr-user-initials.helpers.ts';
 import { useStatsRange } from '../state/useStatsRange';
 import { useStatsSkip } from '../state/useStatsSkip';
@@ -66,6 +68,7 @@ const formatLines = (lines: number) => `${Math.round(lines).toLocaleString()}`;
 const formatShare = (part: number) => `${Math.round(part * 100)}%`;
 const formatCount = (value: number) => String(Math.round(value * 10) / 10);
 const shareOf = (part: number, whole: number) => (whole ? part / whole : null);
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
 interface CompareMetric {
   key: string;
@@ -73,13 +76,31 @@ interface CompareMetric {
   explanation: string;
   value: (row: AuthorCompareRow) => number | null;
   format: (value: number) => string;
-  team?: (team: TeamMedians) => number | null;
+  // The Team row's value: the team's median, or its average per author.
+  team?: (team: TeamMedians, perAuthor: TeamPerAuthor) => number | null;
+  // How the team row's value is worked out, in its hover text.
+  teamWords?: string;
   detail?: (row: AuthorCompareRow) => string;
+  // Which way is better, where one is: the best value in the column is
+  // marked, and the heading says so. Counts with no better way (PRs
+  // opened, comments per PR) have none.
+  better?: 'higher' | 'lower';
 }
 
+const PER_AUTHOR = 'The average per author, over everyone (bots left out) with a PR opened in the range.';
+const TEAM_MEDIAN = "The median over every author's PRs in the range.";
+
 export const AUTHOR_COMPARE_METRICS: CompareMetric[] = [
-  { key: 'prs', label: 'PRs opened', explanation: 'Their PRs opened in the range.', value: (row) => row.stats.prs, format: String },
-  { key: 'merged', label: 'PRs merged', explanation: 'Of those, how many are merged.', value: (row) => row.merged, format: String },
+  { key: 'prs', label: 'PRs opened', explanation: 'Their PRs opened in the range.', value: (row) => row.stats.prs, format: String, team: (_, perAuthor) => perAuthor.prs, teamWords: PER_AUTHOR },
+  {
+    key: 'merged',
+    label: 'PRs merged',
+    explanation: 'Of those, how many are merged.',
+    value: (row) => row.merged,
+    format: String,
+    team: (_, perAuthor) => perAuthor.merged,
+    teamWords: PER_AUTHOR,
+  },
   {
     key: 'lines',
     label: 'Lines changed',
@@ -87,6 +108,8 @@ export const AUTHOR_COMPARE_METRICS: CompareMetric[] = [
     value: (row) => row.linesAdded + row.linesDeleted,
     format: formatLines,
     detail: (row) => `+${formatLines(row.linesAdded)} −${formatLines(row.linesDeleted)}`,
+    team: (_, perAuthor) => perAuthor.lines,
+    teamWords: PER_AUTHOR,
   },
   {
     key: 'size',
@@ -95,6 +118,7 @@ export const AUTHOR_COMPARE_METRICS: CompareMetric[] = [
     value: (row) => row.stats.size,
     format: (value) => `${formatLines(value)} lines`,
     team: (team) => team.size,
+    better: 'lower',
   },
   {
     key: 'firstReview',
@@ -103,6 +127,7 @@ export const AUTHOR_COMPARE_METRICS: CompareMetric[] = [
     value: (row) => row.stats.firstReviewMs,
     format: formatWait,
     team: (team) => team.firstReviewMs,
+    better: 'lower',
   },
   {
     key: 'merge',
@@ -111,6 +136,7 @@ export const AUTHOR_COMPARE_METRICS: CompareMetric[] = [
     value: (row) => row.stats.mergeMs,
     format: formatWait,
     team: (team) => team.mergeMs,
+    better: 'lower',
   },
   {
     key: 'changes',
@@ -127,6 +153,7 @@ export const AUTHOR_COMPARE_METRICS: CompareMetric[] = [
     value: (row) => row.stats.reviewRounds,
     format: formatCount,
     team: (team) => team.reviewRounds,
+    better: 'lower',
   },
   {
     key: 'comments',
@@ -143,6 +170,7 @@ export const AUTHOR_COMPARE_METRICS: CompareMetric[] = [
     value: (row) => shareOf(row.stats.resolvedThreads, row.stats.threads),
     format: formatShare,
     team: (team) => team.resolvedShare,
+    better: 'higher',
   },
   {
     key: 'reviewed',
@@ -150,6 +178,7 @@ export const AUTHOR_COMPARE_METRICS: CompareMetric[] = [
     explanation: "Other people's PRs they reviewed or commented on, opened in the range.",
     value: (row) => row.stats.given.prs,
     format: String,
+    better: 'higher',
   },
   {
     key: 'firstResponse',
@@ -157,6 +186,7 @@ export const AUTHOR_COMPARE_METRICS: CompareMetric[] = [
     explanation: "The median time from someone else's PR being ready for review to their first review of it or comment on it.",
     value: (row) => row.stats.given.firstResponseMs,
     format: formatWait,
+    better: 'lower',
   },
 ];
 
@@ -216,6 +246,16 @@ export function AuthorCompareView() {
     return sort.descending ? bv - av : av - bv;
   });
   const largest = (item: CompareMetric) => Math.max(0, ...comparison.rows.map((row) => item.value(row) ?? 0));
+  // The column's best value as shown, where one way is better and the
+  // authors differ: everyone who shows it is marked (4h and 4h tie, even
+  // if one is a few minutes quicker).
+  const best = (item: CompareMetric): string | null => {
+    if (!item.better) return null;
+    const values = comparison.rows.map(item.value).filter((value): value is number => value !== null);
+    if (values.length < 2) return null;
+    const shown = item.format(item.better === 'lower' ? Math.min(...values) : Math.max(...values));
+    return values.every((value) => item.format(value) === shown) ? null : shown;
+  };
   const team = comparison.rows[0]?.stats.team;
   const rangeWords = range.kind === 'all' ? 'All their stored PRs' : `PRs opened ${range.words}`;
 
@@ -262,7 +302,10 @@ export function AuthorCompareView() {
                     const sorted = sort.key === item.key;
                     return (
                       <th key={item.key} scope="col" aria-sort={sorted ? (sort.descending ? 'descending' : 'ascending') : undefined}>
-                        <Tooltip content={item.explanation} focusTarget={false}>
+                        <Tooltip
+                          content={item.better ? `${item.explanation} ${item.better === 'lower' ? 'Lower' : 'Higher'} is better; the best is marked.` : item.explanation}
+                          focusTarget={false}
+                        >
                           <button
                             type="button"
                             className="author-compare-sort"
@@ -270,6 +313,7 @@ export function AuthorCompareView() {
                           >
                             {item.label}
                             {sorted && <span aria-hidden="true">{sort.descending ? ' ▼' : ' ▲'}</span>}
+                            {item.better && <span className="author-compare-better">{item.better === 'lower' ? 'lower is better' : 'higher is better'}</span>}
                           </button>
                         </Tooltip>
                       </th>
@@ -286,13 +330,17 @@ export function AuthorCompareView() {
                     {AUTHOR_COMPARE_METRICS.map((item) => {
                       const value = item.value(row);
                       const most = largest(item);
+                      const isBest = value !== null && item.format(value) === best(item);
                       return (
-                        <td key={item.key}>
+                        <td key={item.key} className={isBest ? 'author-compare-best' : undefined}>
                           {value === null ? (
                             <span className="author-stats-bar-empty">-</span>
                           ) : (
                             <span className="author-compare-cell">
-                              <span className="author-compare-value">{item.format(value)}</span>
+                              <span className="author-compare-value">
+                                {item.format(value)}
+                                {isBest && <span className="author-compare-best-tag"> best</span>}
+                              </span>
                               <span className="author-stats-bar" aria-hidden="true">
                                 <span className="author-stats-bar-fill" style={{ width: `${most > 0 ? Math.max(2, (value / most) * 100) : 0}%` }} />
                               </span>
@@ -306,10 +354,23 @@ export function AuthorCompareView() {
                 ))}
                 {team && (
                   <tr className="author-compare-team">
-                    <th scope="row">Team</th>
+                    <th
+                      scope="row"
+                      title={`The whole team, not only those picked: medians over every author's PRs, and for the counts the average per author (${plural(comparison.teamPerAuthor.authors, 'author')} with PRs in the range).`}
+                    >
+                      Team
+                    </th>
                     {AUTHOR_COMPARE_METRICS.map((item) => {
-                      const value = item.team ? item.team(team) : null;
-                      return <td key={item.key}>{value === null ? '' : item.format(value)}</td>;
+                      const value = item.team ? item.team(team, comparison.teamPerAuthor) : null;
+                      if (value === null) return <td key={item.key} />;
+                      const perAuthor = (item.teamWords ?? TEAM_MEDIAN) === PER_AUTHOR;
+                      // An average per author isn't a whole number.
+                      const text = perAuthor && item.key !== 'lines' ? formatCount(value) : item.format(value);
+                      return (
+                        <td key={item.key} title={item.teamWords ?? TEAM_MEDIAN}>
+                          {perAuthor ? `${text} per author` : text}
+                        </td>
+                      );
                     })}
                   </tr>
                 )}
@@ -357,6 +418,7 @@ export function AuthorCompareView() {
               ) : (
                 <CompareTrendChart
                   months={comparison.months}
+                  unfinishedLast={comparison.months[comparison.months.length - 1] === localMonthOf()}
                   unit={trend === 'merged' ? 'PRs merged' : 'lines changed'}
                   label={trend === 'merged' ? 'PRs merged by month' : 'Lines changed by month'}
                   series={comparison.rows.map((row) => ({

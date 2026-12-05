@@ -33,6 +33,18 @@ export interface AuthorComparison {
   // changed (added plus deleted) in the PRs merged that month.
   mergedByMonth: Record<string, number[]>;
   linesByMonth: Record<string, number[]>;
+  // The whole team's (every author's but bots', not only those picked)
+  // PRs in the range, averaged per author who opened any: what the Team
+  // row shows for the counting columns.
+  teamPerAuthor: TeamPerAuthor;
+}
+
+export interface TeamPerAuthor {
+  // Authors with a PR opened in the range.
+  authors: number;
+  prs: number | null;
+  merged: number | null;
+  lines: number | null;
 }
 
 const monthKey = (ms: number) => {
@@ -93,13 +105,22 @@ export const buildAuthorComparison = (
   const keys = [...new Set(authorKeys.filter(Boolean))];
   const wanted = new Set(keys);
 
+  // Every non-bot author's PRs in the range, for the team's averages.
+  const teamCounts = new Map<string, { prs: number; merged: number; lines: number }>();
   // Each wanted author's PRs in the range, measured once.
   const theirs: Array<{ entry: PrEntry; authorKey: string; createdAt: number; mergedAt: number; lines: number }> = [];
   list.forEach((entry) => {
     const measures = measurePrReview(entry, getPreferredActorKey);
-    if (!wanted.has(measures.authorKey)) return;
-    if (!isOpenedInRange(measures.createdAt, since, until)) return;
+    if (!measures.authorKey || !isOpenedInRange(measures.createdAt, since, until)) return;
     const data = entry?.data || {};
+    if (!measures.botAuthor) {
+      const counts = teamCounts.get(measures.authorKey) ?? { prs: 0, merged: 0, lines: 0 };
+      counts.prs += 1;
+      if (Number.isFinite(parseSortableTime(data.mergedAt))) counts.merged += 1;
+      counts.lines += toLines(data.additions) + toLines(data.deletions);
+      teamCounts.set(measures.authorKey, counts);
+    }
+    if (!wanted.has(measures.authorKey)) return;
     theirs.push({
       entry,
       authorKey: measures.authorKey,
@@ -138,5 +159,15 @@ export const buildAuthorComparison = (
     if (lines) lines[index] = (lines[index] ?? 0) + pr.lines;
   });
 
-  return { rows, months, mergedByMonth, linesByMonth };
+  const teamAuthors = teamCounts.size;
+  const perAuthor = (pick: (counts: { prs: number; merged: number; lines: number }) => number) =>
+    teamAuthors ? [...teamCounts.values()].reduce((sum, counts) => sum + pick(counts), 0) / teamAuthors : null;
+  const teamPerAuthor: TeamPerAuthor = {
+    authors: teamAuthors,
+    prs: perAuthor((counts) => counts.prs),
+    merged: perAuthor((counts) => counts.merged),
+    lines: perAuthor((counts) => counts.lines),
+  };
+
+  return { rows, months, mergedByMonth, linesByMonth, teamPerAuthor };
 };

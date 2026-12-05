@@ -62,6 +62,21 @@ describe('AuthorCompareView', () => {
     expect(JSON.parse(window.localStorage.getItem(AUTHOR_COMPARE_STORAGE_KEY))).toEqual(['ana', 'bo']);
   });
 
+  test('the team row gives the counts as an average per author, and the better way of a column is marked', () => {
+    renderView();
+    // 4 PRs, 3 merged, over 3 authors.
+    expect(cellOf('Team', 'PRs opened')).toHaveTextContent('1.3 per author');
+    expect(cellOf('Team', 'PRs merged')).toHaveTextContent('1 per author');
+    expect(cellOf('Team', 'Lines changed')).toHaveTextContent('147 per author');
+    // Smaller PRs are better: Cy's 2 lines.
+    expect(within(table()).getByRole('columnheader', { name: /Median size/ })).toHaveTextContent('lower is better');
+    expect(cellOf('Cy', 'Median size')).toHaveClass('author-compare-best');
+    expect(cellOf('Cy', 'Median size')).toHaveTextContent('best');
+    expect(cellOf('Ana', 'Median size')).not.toHaveClass('author-compare-best');
+    // No better way for PRs opened.
+    expect(within(table()).getByRole('columnheader', { name: /PRs opened/ })).not.toHaveTextContent('better');
+  });
+
   test('with no one picked, it says to pick authors', () => {
     window.localStorage.setItem(AUTHOR_COMPARE_STORAGE_KEY, '[]');
     renderView();

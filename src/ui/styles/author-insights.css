@@ -568,6 +568,23 @@
   cursor: pointer;
 }
 
+.author-compare-better {
+  display: block;
+  font-size: 0.6875rem;
+  font-weight: 400;
+  color: var(--color-text-muted);
+}
+
+.author-compare-best .author-compare-value {
+  font-weight: 700;
+  color: var(--color-accent-text);
+}
+
+.author-compare-best-tag {
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+
 .author-compare-sort:hover {
   color: var(--color-accent-text);
 }
@@ -649,6 +666,12 @@
 .compare-trend-axis {
   fill: var(--color-text-muted);
   font-size: 10px;
+}
+
+.compare-trend-note {
+  margin: var(--space-1) 0 0;
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
 }
 
 .compare-legend {

@@ -3,7 +3,9 @@
  * comparison's "By month"): an SVG as wide as its box, whole-number
  * gridlines, a month label about every 90px (the first and last always,
  * the year where it changes), a dot per month with its value on hover,
- * and a legend whose buttons highlight one line.
+ * and a legend whose buttons highlight one line. When the last month is
+ * still going (`unfinishedLast`), its segment is dashed, its dot hollow and
+ * its label says "so far", so a dip there doesn't read as a real drop.
  *
  * @module components/CompareTrendChart
  */
@@ -34,12 +36,15 @@ export function CompareTrendChart({
   series,
   unit,
   label,
+  unfinishedLast = false,
 }: {
   months: string[];
   series: CompareTrendSeries[];
   // What a value counts ("PRs merged"), for the hover text.
   unit: string;
   label: string;
+  // The last month isn't over yet.
+  unfinishedLast?: boolean;
 }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(640);
@@ -70,6 +75,9 @@ export function CompareTrendChart({
   const labelIndexes = months.map((_, index) => index).filter((index) => index % labelEvery === 0 || index === months.length - 1);
   // Drop a label crowding the last one.
   const shownLabels = labelIndexes.filter((index, position) => position === labelIndexes.length - 1 || months.length - 1 - index >= labelEvery / 2 || index === 0);
+  const lastIndex = months.length - 1;
+  const isUnfinished = (index: number) => unfinishedLast && index === lastIndex;
+  const soFar = (index: number) => (isUnfinished(index) ? ' (so far)' : '');
 
   return (
     <div className="compare-trend" ref={boxRef}>
@@ -90,18 +98,46 @@ export function CompareTrendChart({
           return (
             <text key={month} x={x(index)} y={HEIGHT - 10} textAnchor={anchor} className="compare-trend-axis">
               {monthLabel(month, withYear)}
+              {soFar(index)}
             </text>
           );
         })}
         {series.map((item, seriesIndex) => {
           const dim = Boolean(highlighted) && highlighted !== item.key;
-          const points = item.values.map((value, index) => `${x(index)},${y(value)}`).join(' ');
+          const color = seriesColor(seriesIndex);
+          const strokeWidth = highlighted === item.key ? 3 : 2;
+          // The finished months as one line; the unfinished last month's
+          // segment dashed on its own.
+          const finished = unfinishedLast && item.values.length > 1 ? item.values.slice(0, -1) : item.values;
+          const points = finished.map((value, index) => `${x(index)},${y(value)}`).join(' ');
+          const lastValue = item.values[item.values.length - 1] ?? 0;
+          const beforeLast = item.values[item.values.length - 2] ?? 0;
           return (
             <g key={item.key} opacity={dim ? 0.15 : 1}>
-              <polyline points={points} fill="none" stroke={seriesColor(seriesIndex)} strokeWidth={highlighted === item.key ? 3 : 2} />
+              <polyline points={points} fill="none" stroke={color} strokeWidth={strokeWidth} />
+              {unfinishedLast && item.values.length > 1 && (
+                <line
+                  className="compare-trend-unfinished"
+                  x1={x(item.values.length - 2)}
+                  y1={y(beforeLast)}
+                  x2={x(item.values.length - 1)}
+                  y2={y(lastValue)}
+                  stroke={color}
+                  strokeWidth={strokeWidth}
+                  strokeDasharray="4 4"
+                />
+              )}
               {item.values.map((value, index) => (
-                <circle key={index} cx={x(index)} cy={y(value)} r={3} fill={seriesColor(seriesIndex)}>
-                  <title>{`${item.label}, ${monthLabel(months[index] ?? '', true)}: ${value} ${unit}`}</title>
+                <circle
+                  key={index}
+                  cx={x(index)}
+                  cy={y(value)}
+                  r={3}
+                  fill={isUnfinished(index) ? 'var(--color-surface)' : color}
+                  stroke={color}
+                  strokeWidth={isUnfinished(index) ? 1.5 : 0}
+                >
+                  <title>{`${item.label}, ${monthLabel(months[index] ?? '', true)}${soFar(index)}: ${value} ${unit}`}</title>
                 </circle>
               ))}
             </g>
@@ -122,6 +158,7 @@ export function CompareTrendChart({
           </button>
         ))}
       </div>
+      {unfinishedLast && <p className="compare-trend-note">{`${monthLabel(months[lastIndex] ?? '', true)} isn't over yet, so its point (dashed) counts only the days so far.`}</p>}
     </div>
   );
 }

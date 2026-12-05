@@ -104,6 +104,40 @@
   margin: 12px 0;
 }
 
+/* The "Top reviewers by…" bars, folded: a row of their own across the
+   grid. */
+.stats-visuals-top {
+  grid-column: 1 / -1;
+}
+
+.stats-visuals-top > summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+.stats-visuals-top-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+  margin-top: 8px;
+}
+
+/* The line chart's heading: what it shows, and Running total / Per day. */
+.stats-line-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: 12px;
+}
+
+.stats-line-heading .stats-graph-subtitle {
+  margin: 0;
+  flex: 1 1 280px;
+}
+
 .stats-graph-card {
   border: 1px solid var(--color-border-strong);
   border-radius: 10px;
