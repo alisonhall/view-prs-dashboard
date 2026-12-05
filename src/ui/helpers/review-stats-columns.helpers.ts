@@ -23,7 +23,7 @@ export const REVIEW_STATS_COLUMN_CATALOG: ReadonlyArray<ReviewStatsColumnEntry> 
   { key: 'approvals', label: 'Approvals', defaultShown: true, explanation: EXPLAINED.approvals },
   { key: 'riskyApprovals', label: 'Risky approvals', defaultShown: true, explanation: EXPLAINED.riskyApprovals },
   { key: 'highRiskApprovals', label: 'High-risk approvals', defaultShown: true, explanation: EXPLAINED.highRiskApprovals },
-  { key: 'usefulnessSignals', label: 'Useful comment signals', defaultShown: true, explanation: EXPLAINED.usefulnessSignals },
+  { key: 'usefulnessSignals', label: 'Useful comments', defaultShown: true, explanation: EXPLAINED.usefulnessSignals },
   {
     key: 'commentsFollowedByAuthorCommit',
     label: 'Comments → author commit',

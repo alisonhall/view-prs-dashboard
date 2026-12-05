@@ -4,9 +4,31 @@ import type { StatsDateRange } from "./pr-review-stats-date-bucketing.helpers.ts
 // same length just before the picked dates (a start date is needed; no end
 // date means up to today), and how a number moved from it.
 
+// Dates ("2026-09-02", as the date inputs hold them) are counted in whole
+// days with UTC arithmetic, which has no daylight-saving jumps; the
+// instants a range starts and ends at are the viewer's local midnights.
 const DAY_MS = 24 * 60 * 60 * 1000;
 const dayOf = (date: string) => Date.parse(`${date}T00:00:00Z`);
 const dateOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+
+// The viewer's local date at a time: "2026-12-05" until their midnight.
+export const localDateOf = (ms: number): string => {
+  const date = new Date(ms);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+};
+
+// A date's first and last second in the viewer's time zone, as ISO times
+// in UTC without milliseconds - how GitHub writes its times, so the two
+// compare as strings. "" for no date.
+const toIsoSeconds = (date: Date) => (Number.isFinite(date.getTime()) ? date.toISOString().replace(/\.\d{3}Z$/, "Z") : "");
+export const localDayStartIso = (date: string): string => (date ? toIsoSeconds(new Date(`${date}T00:00:00`)) : "");
+export const localDayEndIso = (date: string): string => (date ? toIsoSeconds(new Date(`${date}T23:59:59`)) : "");
+
+// A range's start and end from its dates (swapped when back to front).
+export const statsRangeOfDates = (rawStart: string, rawEnd: string): StatsDateRange => {
+  const [startDate, endDate] = rawStart && rawEnd && rawStart > rawEnd ? [rawEnd, rawStart] : [rawStart, rawEnd];
+  return { start: localDayStartIso(startDate), end: localDayEndIso(endDate), startDate, endDate };
+};
 
 export interface PreviousStatsPeriod {
   range: StatsDateRange;
@@ -16,12 +38,12 @@ export interface PreviousStatsPeriod {
 export const previousStatsPeriod = (range: StatsDateRange, now: number = Date.now()): PreviousStatsPeriod | null => {
   if (!range.startDate) return null;
   const start = dayOf(range.startDate);
-  const end = range.endDate ? dayOf(range.endDate) : dayOf(dateOf(now));
+  const end = range.endDate ? dayOf(range.endDate) : dayOf(localDateOf(now));
   if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return null;
   const days = Math.round((end - start) / DAY_MS) + 1;
   const startDate = dateOf(start - days * DAY_MS);
   const endDate = dateOf(start - DAY_MS);
-  return { range: { start: `${startDate}T00:00:00Z`, end: `${endDate}T23:59:59Z`, startDate, endDate }, days };
+  return { range: statsRangeOfDates(startDate, endDate), days };
 };
 
 // "week", "2 weeks", "month", "3 months", "year", else "45 days".
@@ -46,10 +68,10 @@ export const describeStatsChange = (now: number, before: number, days: number): 
 };
 
 // The shared range's "Last 90 days" (or another number of days): from 89
-// days before today (UTC), so with today it's 90 days.
+// days before today (the viewer's), so with today it's 90 days.
 export const RECENT_STATS_DAYS = 90;
 export const recentStatsStartDate = (now: number = Date.now(), days: number = RECENT_STATS_DAYS): string =>
-  dateOf(dayOf(dateOf(now)) - (days - 1) * DAY_MS);
+  dateOf(dayOf(localDateOf(now)) - (days - 1) * DAY_MS);
 
 // "Sep 2, 2026" from a date input's value.
 export const formatStatsRangeDate = (value: string): string => {

@@ -215,6 +215,28 @@ Improvements noted once PRs could come from several repos and sources (subscript
 - [x] ~~Change since the last period on the Review stats cards: each number with its change from the previous range of the same length, e.g. "Approvals 42, up 8 from the previous 3 months" (added 2026-12-02)~~ - done (2026-12-02): with a start date, each Review stats card (PRs, Comments on others' PRs, Approvals, Comment usefulness) says `up 8 from the previous 3 months` (or down, or the same), against the same number of days just before the dates (no end date: up to today), with the earlier number and dates on hover. An arrow, not a colour: up isn't good or bad in itself. Nothing without a start date, since all time has no period before it.
 - [x] ~~Link Review stats and Authors: clicking a person in Review stats opens them in Authors, the Authors view links to their reviewing stats, and both views share one date range (added 2026-12-02)~~ - done (2026-12-02): a reviewer's name in Review stats already opened them on Authors; the Authors stats now have `Their reviewing in Review stats` (Review stats with only them picked). The two views share Review stats' Start and End dates (`useStatsRange`): the Authors view's `Last 90 days` / `All time` set them, and other dates picked in Review stats show there as a third, pressed choice (`Since Sep 2, 2026`), counting PRs opened between them (the stats, the comparison and their comments). Review stats now starts at the last 90 days (was 3 calendar months), or all time if that was the last choice.
 - [x] ~~Leave trivial PRs out of the stats: an option to skip PRs under a chosen size, or with chosen labels (e.g. dependency bumps), so they don't skew the averages (added 2026-12-02)~~ - done (2026-12-02): `Leave out PRs under (lines)` and `Leave out labels` (the labels on stored PRs, most used first, with counts), in Review stats' controls and above the Authors view, with `N PRs left out`. Shared by both views (`useStatsSkip`, in statsViewState) and kept in this browser; applies to Review stats (cards, charts, grid, response times, table) and the Authors view's stats and comparison (not their comment list). A PR whose size isn't stored stays in.
+- **Authors and Review stats: fixes and improvements (added 2026-12-05)**, from a review of both views on made-up data with bots in it. Alison asked for all of them, in four batches, one PR each to `development`:
+  - Batch 1, fixes (the numbers were wrong):
+    - [x] ~~1. Bots counted as reviewers~~ - done (2026-12-05): bots are left out of every Review stats number (cards, table, top lists, charts, Who reviews whom, Response time) and the Authors view. GitHub's GraphQL names a bot `github-actions`, not `github-actions[bot]`, so besides `[bot]`, `app/…` and Copilot, the common bots are known by name (`bot-actors.helpers.ts`). The Authors view's team figures and Compare's starting authors leave out PRs opened by bots (dependabot's).
+    - [x] ~~2. The "Top reviewers by…" cards mislabelled and in the table's order~~ - done (2026-12-05): each lists the busiest by its own number; "by comments" shows comments (review-thread and top-level), not comments + reviews + approvals; approvals split by risk add up to the approvals.
+    - [x] ~~3. Comment usefulness inflated~~ - done (2026-12-05): `Useful comments` counts each comment once, when its thread was resolved or the PR's author committed within 2 days after it (it was any later commit, and a commit within 24h counted twice, so it could exceed the comments); the card gives it as a share of the comments.
+    - [x] ~~4. Dates in UTC~~ - done (2026-12-05): the dates run from midnight to midnight in your time zone, "today" is your date, and the over-time charts bucket by your day.
+    - [x] ~~5. Labels~~ - done (2026-12-05): the over-time charts are per reviewer, say what they count, and say bots are left out; the cards' `Show sources (N)` lists are `Show the N PRs`, a line per PR with who made up its count.
+  - Batch 2, more accurate stats:
+    - [ ] 6. One rule for a first review (Authors counts only reviews; Response time also comments), and time to merge from ready for review (as first review is), not opened.
+    - [ ] 7. PRs still waiting for a first review: "plus N still waiting, oldest X days" beside the median, which leaves them out.
+    - [ ] 8. An option to count waits in working hours (no nights or weekends).
+    - [ ] 9. Stale review requests flagged in Response time and queue (asks waiting more than about 30 days), and requests to a team shown.
+    - [ ] Also: a field in Settings for other bots (logins the built-in list misses).
+  - Batch 3, easier to read:
+    - [ ] 10. Calmer over-time line charts (weekly points, running totals, or a small chart per person).
+    - [ ] 11. The current month marked as unfinished in Compare's By month and the Authors view's Over time.
+    - [ ] 12. A shorter Review stats page: the table nearer the top, the "Top reviewers by…" cards (which repeat it) dropped or folded away.
+    - [ ] 13. Compare: which way is better for each column (longer waits are worse), and the team's average PRs opened and merged per author.
+  - Batch 4, new:
+    - [ ] 14. Useful comments tightened: a commit counts only when it changes the commented file (needs the commits' files).
+    - [ ] 15. `Last 30 days` in the Authors view.
+    - [ ] 16. Export the Review stats table and Compare as CSV.
 
 ### Styling
 

@@ -69,7 +69,7 @@ export const topAuthorsByPrs = (
   const counts = new Map<string, number>();
   for (const entry of entries) {
     const measures = measurePrReview(entry, getPreferredActorKey);
-    if (!measures.authorKey) continue;
+    if (!measures.authorKey || measures.botAuthor) continue;
     if (!isOpenedInRange(measures.createdAt, since, until)) continue;
     counts.set(measures.authorKey, (counts.get(measures.authorKey) ?? 0) + 1);
   }

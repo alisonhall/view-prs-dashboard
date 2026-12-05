@@ -2,6 +2,7 @@ import type { PrEntry } from "../types/pr-data.ts";
 import type { GetPreferredActorKey } from "./pr-actor-identity.helpers.ts";
 import { prCreatedAt } from "./pr-section-sort.helpers.ts";
 import { parseSortableTime } from "./pr-sortable-time.helpers.ts";
+import { isBotActor } from "./bot-actors.helpers.ts";
 
 // The Authors view's stats for one author, from their stored PRs: how long
 // their PRs wait for a first review and take to merge, how big they are,
@@ -33,6 +34,9 @@ export interface AuthorStatSource {
 // One PR's measures, each null when it can't be worked out.
 export interface PrReviewMeasures {
   authorKey: string;
+  // Opened by a bot (dependabot and the like): left out of the team's
+  // figures, which are about people's PRs.
+  botAuthor: boolean;
   createdAt: number;
   // From ready for review to the first review by a person other than its
   // author (0 when reviewed while still a draft).
@@ -215,11 +219,9 @@ export const percentile90 = (values: number[]): number | null => {
   return sorted[Math.ceil(0.9 * sorted.length) - 1] ?? null;
 };
 
-// Copilot, GitHub Apps ("app/…") and "…[bot]" accounts.
-export const isBotReviewer = (login: unknown, name: unknown = ""): boolean => {
-  const value = String(login || "").trim().toLowerCase();
-  return /copilot/i.test(`${value} ${String(name || "")}`) || value.startsWith("app/") || value.endsWith("[bot]");
-};
+// Copilot, GitHub Apps ("app/…", "…[bot]") and the common bots GitHub's
+// GraphQL API names without "[bot]" (bot-actors.helpers.ts).
+export const isBotReviewer = isBotActor;
 
 const toLines = (value: unknown): number | null => {
   if (value === undefined || value === null || String(value).trim() === "") return null;
@@ -276,6 +278,7 @@ export const measurePrReview = (entry: PrEntry, getPreferredActorKey: GetPreferr
 
   return {
     authorKey,
+    botAuthor: isBotActor(data.authorLogin, data.author),
     createdAt,
     // Someone who reviewed it while it was still a draft: no wait once it
     // was ready.
@@ -339,7 +342,8 @@ export const buildAuthorStats = (
     if (!isOpenedInRange(measures.createdAt, since, until)) continue;
     inRange.push({ entry, measures });
   }
-  const all = inRange.map(({ measures }) => measures);
+  // The team's figures: every person's PRs in the range (not bots').
+  const all = inRange.map(({ measures }) => measures).filter((m) => !m.botAuthor);
   const theirs = inRange.filter(({ measures }) => measures.authorKey === authorKey);
   const mine = theirs.map(({ measures }) => measures);
 
@@ -445,8 +449,9 @@ export const buildAuthorStats = (
       firstResponseMs: median(responseTimes),
       firstResponsePrs: responseTimes.length,
       firstResponseP90: percentile90(responseTimes),
+      // Over every PR, bots' included, as their own reviews count them.
       teamFirstResponseMs: median(
-        all.flatMap((m) =>
+        inRange.map(({ measures }) => measures).flatMap((m) =>
           Object.values(m.byReviewer)
             .map((reviewer) => reviewer.firstAt)
             .filter((firstAt) => Number.isFinite(m.createdAt) && firstAt >= m.createdAt)

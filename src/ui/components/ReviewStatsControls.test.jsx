@@ -173,7 +173,7 @@ describe('ReviewStatsControls', () => {
       'All reviewers',
       'Reviewers with risky approvals',
       'Reviewers with high-risk approvals',
-      'Reviewers with useful-comment signals',
+      'Reviewers with useful comments',
     ]);
   });
 

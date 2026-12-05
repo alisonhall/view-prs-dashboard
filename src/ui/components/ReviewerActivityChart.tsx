@@ -72,6 +72,8 @@ export interface ReviewerActivityChartProps {
   chartData?: TimelineChartData | null;
   titleOverride?: string;
   subtitleOverride?: string;
+  // What it counts, under the subtitle.
+  countedText?: string;
 }
 
 // A point of the line chart, where it's drawn.
@@ -81,7 +83,7 @@ interface Coord {
   point: BucketedPoint;
 }
 
-export function ReviewerActivityChart({ chartData, titleOverride = '', subtitleOverride = '' }: ReviewerActivityChartProps) {
+export function ReviewerActivityChart({ chartData, titleOverride = '', subtitleOverride = '', countedText = '' }: ReviewerActivityChartProps) {
   const { bucketTimelineChartData } = useReviewStats();
   const seriesCount = chartData?.series?.length ?? 0;
   const hasData = seriesCount > 0;
@@ -189,7 +191,7 @@ export function ReviewerActivityChart({ chartData, titleOverride = '', subtitleO
       ? `Note: Each point is up to ${maxMultiDayCount} days, labelled with its first day.`
       : 'Note: Each point represents a single day.') + spanText;
 
-  let focusSummaryText = 'Click an author in the legend to highlight that line and row data.';
+  let focusSummaryText = 'Click a reviewer in the legend to highlight that line and row data.';
   if (selectedSeriesKey) {
     const series = displaySeries.find((candidate) => String(candidate.login || candidate.actor || '') === selectedSeriesKey);
     if (series) {
@@ -210,16 +212,12 @@ export function ReviewerActivityChart({ chartData, titleOverride = '', subtitleO
 
   return (
     <section className="stats-graph-card stats-graph-card-fullwidth">
-      <h3 className="stats-graph-title">{titleOverride || 'Activity over time per author'}</h3>
+      <h3 className="stats-graph-title">{titleOverride || 'Activity over time per reviewer'}</h3>
       <p className="stats-graph-subtitle">
-        {subtitleOverride || `Heatmap + line trends for top ${seriesCount} authors over time.`}
+        {subtitleOverride || `The ${seriesCount} busiest reviewers' comments and reviews on other people's PRs, by day, in the dates.`}
       </p>
       <p className="stats-graph-detail" style={{ margin: '4px 0 0' }}>
-        Timeline honors Review Statistics Start date and End date filters.
-      </p>
-      <p className="stats-graph-detail" style={{ margin: '6px 0 0' }}>
-        Activity counted: comments (thread + top-level) and submitted reviews (including approvals) on PRs authored by someone else. Copilot
-        actors are excluded.
+        {countedText || "Counts comments (in review threads and top-level) and reviews on other people's PRs. Bots are left out."}
       </p>
 
       <div style={{ marginTop: '12px', overflowX: 'auto' }}>
@@ -237,7 +235,7 @@ export function ReviewerActivityChart({ chartData, titleOverride = '', subtitleO
           }}
         >
           <div style={{ display: 'grid', gridTemplateColumns: columnTemplate, gap: `${HEATMAP_GAP}px`, alignItems: 'end', position: 'sticky', top: 0, backgroundColor: 'var(--color-surface)' }}>
-            <div style={{ fontWeight: 600, fontSize: '11px', color: 'var(--color-text-muted)' }}>Author</div>
+            <div style={{ fontWeight: 600, fontSize: '11px', color: 'var(--color-text-muted)' }}>Reviewer</div>
             {displayBuckets.map((bucket) => (
               <div
                 key={bucket.key}

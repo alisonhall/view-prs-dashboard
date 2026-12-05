@@ -6,11 +6,13 @@ import type {
   ResolveActorDisplayName,
 } from "./pr-actor-identity.helpers.ts";
 import type { StatsDateRange, TimelinePoint } from "./pr-review-stats-date-bucketing.helpers.ts";
+import { isBotActor } from "./bot-actors.helpers.ts";
+import { localDateOf } from "./stats-period.helpers.ts";
 
 // Review statistics' per-reviewer timelines: daily counts of each
 // reviewer's activity (comments and reviews), comments (comments and
 // non-approving reviews) and approvals, for the top 12 reviewers. The PR
-// author's own activity and Copilot are left out, and so is anyone
+// author's own activity and bots (bot-actors.helpers.ts) are left out, and so is anyone
 // isIncludedReviewer leaves out (Review stats' Reviewers).
 export interface ReviewerTimelineSeries {
   login: string;
@@ -74,8 +76,6 @@ const createPrReviewStatsTimelineHelpers = ({
             .filter(Boolean)
             .sort();
 
-  const isCopilotName = (value: unknown): boolean => /copilot/i.test(String(value || ""));
-
   // Counts one timeline's events per reviewer per day. Each aggregate
   // below feeds it the events it wants, then reads the top series.
   const createReviewerTimelineCollector = (actorsMap: ActorsMap, range: StatsDateRange) => {
@@ -96,7 +96,9 @@ const createPrReviewStatsTimelineHelpers = ({
     // Comment events count only on threads and the top level; an event
     // without a time counts as midday on its date for the range check.
     const addCommentEvent = (event: PrActivityEvent, prAuthorLogin: string) => {
-      const date = String(event?.date || "").trim();
+      // The day in the viewer's time zone (the stored date is UTC's).
+      const occurredMs = Date.parse(String(event?.occurredAt || ""));
+      const date = Number.isFinite(occurredMs) ? localDateOf(occurredMs) : String(event?.date || "").trim();
       const actorLogin = normalizeActorLoginSafe(event?.actor);
       if (!date || !actorLogin) return;
       if (prAuthorLogin && actorLogin === prAuthorLogin) return;
@@ -108,7 +110,7 @@ const createPrReviewStatsTimelineHelpers = ({
         actorsMap,
         actorLogin,
       );
-      if (isCopilotName(actorLogin) || isCopilotName(actorName)) return;
+      if (isBotActor(event?.actor, actorName)) return;
       if (event?.channel === "thread" || event?.channel === "top-level") {
         record(actorLogin, actorName, date);
       }
@@ -116,7 +118,8 @@ const createPrReviewStatsTimelineHelpers = ({
 
     const addReview = (review: PrReview, prAuthorLogin: string) => {
       const reviewIso = String(review?.submittedAt || "").trim();
-      const date = (reviewIso.split("T")[0] ?? "").trim();
+      const reviewMs = Date.parse(reviewIso);
+      const date = Number.isFinite(reviewMs) ? localDateOf(reviewMs) : "";
       const actorLogin = normalizeActorLoginSafe(review?.authorLogin);
       if (!date || !actorLogin) return;
       if (prAuthorLogin && actorLogin === prAuthorLogin) return;
@@ -126,7 +129,7 @@ const createPrReviewStatsTimelineHelpers = ({
         actorsMap,
         actorLogin,
       );
-      if (isCopilotName(actorLogin) || isCopilotName(actorName)) return;
+      if (isBotActor(review?.authorLogin, review?.authorName || actorName)) return;
       record(actorLogin, actorName, date);
     };
 

@@ -178,7 +178,7 @@ describe('ReviewStatsContent', () => {
   test('given reviewer stats, when rendering, then each of the four cards is a group named by its label', () => {
     renderContent(buildStats());
 
-    for (const name of ['PRs', "Comments on others' PRs", 'Approvals', 'Comment usefulness']) {
+    for (const name of ['PRs', "Comments on others' PRs", 'Approvals', 'Useful comments']) {
       expect(screen.getByRole('group', { name })).toBeInTheDocument();
     }
   });
@@ -210,7 +210,7 @@ describe('ReviewStatsContent', () => {
     });
     expect(screen.getByRole('group', { name: 'Approvals' })).toHaveTextContent('up 2 from the previous 10 days');
     expect(screen.getByRole('group', { name: 'PRs' })).toHaveTextContent('down 1 from the previous 10 days');
-    expect(screen.getByRole('group', { name: 'Comment usefulness' })).toHaveTextContent('same as the previous 10 days');
+    expect(screen.getByRole('group', { name: 'Useful comments' })).toHaveTextContent('same as the previous 10 days');
   });
 
   test('given no earlier period (no start date), when rendering, then the cards show no change', () => {
@@ -329,6 +329,33 @@ describe('ReviewStatsContent', () => {
     // For the table's Back to Review stats.
     expect(rememberedReturnTarget).toEqual(expect.objectContaining({ tab: 'review-stats', prNumber: '101', focusTarget: viewInTable }));
     window.removeEventListener('pr-navigate-to-insights', handler);
+  });
+
+  test('given comments by two reviewers on one PR, when opening the comments card\'s PRs, then the PR is listed once with who made up its count', async () => {
+    const user = userEvent.setup();
+    const stats = buildStats();
+    stats.summary.commentsOnOthersPrs = 7;
+    stats.summary.sources.commentsOnOthersPrs = [
+      { prNumber: '101', repo: '', prTitle: 'Alpha', reviewer: 'Bob', count: 2 },
+      { prNumber: '101', repo: '', prTitle: 'Alpha', reviewer: 'Frank', count: 3 },
+      { prNumber: '102', repo: '', prTitle: 'Beta', reviewer: 'Frank', count: 2 },
+    ];
+    renderContent(stats);
+
+    const card = screen.getByRole('group', { name: "Comments on others' PRs" });
+    const summary = card.querySelector('summary');
+    expect(summary).toHaveTextContent('Show the 2 PRs');
+    await user.click(summary);
+    const items = Array.from(card.querySelectorAll('.stats-source-item')).map((item) => item.textContent);
+    expect(items).toHaveLength(2);
+    expect(items[0]).toContain('Alpha');
+    expect(items[0]).toContain('5 comments: Frank 3, Bob 2');
+    expect(items[1]).toContain('2 comments: Frank');
+  });
+
+  test('given useful comments, when rendering, then the card says what share of comments they are', () => {
+    renderContent(buildStats());
+    expect(screen.getByRole('group', { name: 'Useful comments' })).toHaveTextContent('50% of 4 comments were acted on or resolved');
   });
 
   test('given a source from one of several repos, when clicking its "View in table", then it names the repo and passes it along', async () => {
@@ -662,7 +689,7 @@ describe('ReviewStatsContent', () => {
         ['PRs', 'prs'],
         ["Comments on others' PRs", 'commentsOnOthersPrs'],
         ['Approvals', 'approvals'],
-        ['Comment usefulness', 'usefulness'],
+        ['Useful comments', 'usefulness'],
       ]) {
         const label = within(screen.getByRole('group', { name })).getByText(name).closest('.ui-tooltip-target');
         expect(label).toHaveAttribute('tabindex', '0');
@@ -716,7 +743,7 @@ describe('ReviewStatsContent', () => {
         'Approvals',
         'Risky approvals',
         'High-risk approvals',
-        'Useful comment signals',
+        'Useful comments',
         'Comments → author commit',
         'PRs touched',
       ]);

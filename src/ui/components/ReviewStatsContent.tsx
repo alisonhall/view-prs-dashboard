@@ -73,8 +73,9 @@ import type { ReviewerRow as ReviewerRowData, StatsSource } from '../helpers/pr-
 const { formatIsoDatetime } = createPrFormattingHelpers();
 const { getUserInitials } = createPrUserInitialsHelpers();
 
-// The extra text after a source's PR (e.g. "3 comments").
-type SourceFormatter = (item: StatsSource) => string;
+// The extra text after a card's PR, from its sources on that PR (one per
+// reviewer): e.g. "5 comments: frank 3, bob 2".
+type SourceFormatter = (items: StatsSource[]) => string;
 // activeReviewerCount: reviewers with any activity in the date range,
 // before Show and Minimum comments.
 type ControlledStats = ReturnType<ReviewStatsValue['applyStatsControls']> & {
@@ -131,21 +132,43 @@ function SourceItemRow({ item, detailText }: { item: StatsSource; detailText: st
   );
 }
 
+// A card's sources, one line per PR (a source is a PR and reviewer), the
+// PRs with the most first.
+const groupSourcesByPr = (items: StatsSource[]) => {
+  const groups = new Map<string, StatsSource[]>();
+  items.forEach((item) => {
+    const key = `${String(item?.repo || '')}#${String(item?.prNumber || '')}`;
+    groups.set(key, [...(groups.get(key) ?? []), item]);
+  });
+  const total = (group: StatsSource[]) => group.reduce((sum, item) => sum + (Number(item?.count) || 1), 0);
+  return [...groups.entries()].sort((a, b) => total(b[1]) - total(a[1]));
+};
+
 function SourcesDetails({ items, formatter }: { items: StatsSource[] | undefined; formatter: SourceFormatter }) {
   if (!Array.isArray(items) || items.length === 0) {
     return null;
   }
+  const groups = groupSourcesByPr(items);
   return (
     <details className="stats-sources">
-      <summary>Show sources ({items.length})</summary>
+      <summary>{groups.length === 1 ? 'Show the PR' : `Show the ${groups.length} PRs`}</summary>
       <div className="stats-sources-list">
-        {items.map((item, index) => (
-          <SourceItemRow key={index} item={item} detailText={formatter(item)} />
+        {groups.map(([key, group]) => (
+          <SourceItemRow key={key} item={group[0] as StatsSource} detailText={formatter(group)} />
         ))}
       </div>
     </details>
   );
 }
+
+// "5 comments: frank 3, bob 2" (or "1 comment: frank" for one).
+const describeByReviewer = (items: StatsSource[], singular: string, plural: string) => {
+  const total = items.reduce((sum, item) => sum + (Number(item?.count) || 0), 0);
+  const people = [...items]
+    .sort((a, b) => (Number(b?.count) || 0) - (Number(a?.count) || 0))
+    .map((item) => (items.length === 1 ? String(item.reviewer || '') : `${String(item.reviewer || '')} ${Number(item?.count) || 0}`));
+  return `${total} ${total === 1 ? singular : plural}: ${people.join(', ')}`;
+};
 
 // A card's label or a column heading, with how it's counted on hover and
 // focus (review-stats-explanations.helpers.ts).
@@ -194,6 +217,10 @@ function StatCard({ label, explanation, value, detail, sources, formatter, befor
 // The columns after Reviewer that show (the Columns menu's choices).
 const shownColumnKeys = (choices: ReviewStatsColumnChoices) =>
   REVIEW_STATS_COLUMN_CATALOG.filter(({ key }) => isReviewStatsColumnShown(choices, key)).map(({ key }) => key);
+
+// "62% of 328 comments were acted on or resolved".
+const describeUsefulShare = (useful: number, comments: number) =>
+  comments > 0 ? `${Math.round((useful / comments) * 100)}% of ${comments} comments were acted on or resolved` : 'No comments in the dates';
 
 // What the PRs card counts, as its explanation says.
 const describePrsCard = (hasDates: boolean, hasReviewers: boolean) => {
@@ -441,10 +468,7 @@ export function ReviewStatsContent() {
           value={String(stats.summary.rows)}
           detail={`${describePrsCard(Boolean(dateRange.startDate || dateRange.endDate), hasPickedReviewers)}${leavingOut ? ', trivial PRs left out' : ''}`}
           sources={stats.summary.sources.rows}
-          formatter={(item) => {
-            const author = String(item?.prAuthor || '').trim();
-            return author ? `PR author: ${author}` : '';
-          }}
+          formatter={() => ''}
         />
         <StatCard
           label="Comments on others' PRs"
@@ -453,7 +477,7 @@ export function ReviewStatsContent() {
           value={String(stats.summary.commentsOnOthersPrs)}
           detail="Top-level and thread comments combined"
           sources={stats.summary.sources.commentsOnOthersPrs}
-          formatter={(item) => `${item.reviewer} | ${item.count} comments`}
+          formatter={(items) => describeByReviewer(items, 'comment', 'comments')}
         />
         <StatCard
           label="Approvals"
@@ -462,16 +486,18 @@ export function ReviewStatsContent() {
           value={String(stats.summary.approvals)}
           detail={`${stats.summary.riskyApprovals} risky | ${stats.summary.highRiskApprovals} high-risk`}
           sources={stats.summary.sources.approvals}
-          formatter={(item) => `${item.reviewer} | approved ${formatIsoDatetime(item.approvedAt || '-')}`}
+          formatter={(items) =>
+            `approved by ${items.map((item) => `${String(item.reviewer || '')} (${formatIsoDatetime(String(item.approvedAt || '-'))})`).join(', ')}`
+          }
         />
         <StatCard
-          label="Comment usefulness"
+          label="Useful comments"
           before={stats.previous && { value: stats.previous.summary.usefulnessSignals, period: stats.previous.period }}
           explanation={REVIEW_STATS_CARD_EXPLANATIONS.usefulness}
           value={String(stats.summary.usefulnessSignals)}
-          detail={`${stats.summary.commentsFollowedByAuthorCommit} comments were followed by author commits`}
+          detail={describeUsefulShare(stats.summary.usefulnessSignals, stats.summary.commentsOnOthersPrs)}
           sources={stats.summary.sources.usefulnessSignals}
-          formatter={(item) => `${item.reviewer} | ${item.count} signals`}
+          formatter={(items) => describeByReviewer(items, 'useful comment', 'useful comments')}
         />
       </div>
 
@@ -531,7 +557,7 @@ export function ReviewStatsContent() {
 
       {stats.reviewerRows.length > 0 && (
         <p className="stats-note">
-          {`Showing ${stats.reviewerRows.length} of ${stats.totalBeforeLimit} reviewers after stats filters. Stats are computed from all stored rows and use saved per-PR metrics.${dateText}`}
+          {`Showing ${stats.reviewerRows.length} of ${stats.totalBeforeLimit} reviewers (Show, Minimum comments and Reviewers to list decide who). Counted from every stored PR; bots are left out.${dateText}`}
         </p>
       )}
 

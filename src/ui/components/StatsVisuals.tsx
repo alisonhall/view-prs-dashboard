@@ -26,6 +26,9 @@ import type { PrEntry } from '../types/pr-data.ts';
 
 const { toCount } = createPrFormattingHelpers();
 
+// "62%" of a whole; "-" with none.
+const formatShare = (part: number, whole: number) => (whole > 0 ? `${Math.round((part / whole) * 100)}%` : '-');
+
 const sumReviewerMetric = (reviewerRows: ReviewerRow[], key: keyof ReviewerRow) =>
   reviewerRows.reduce((total, reviewer) => total + toCount(reviewer?.[key]), 0);
 
@@ -49,50 +52,56 @@ export function StatsVisuals({ stats, rows = [], actorsMap = {} }: StatsVisualsP
     { label: 'Comments', value: sumReviewerMetric(reviewerRows, 'comments'), tone: 'comments' },
     { label: 'Reviews', value: sumReviewerMetric(reviewerRows, 'reviews'), tone: 'reviews' },
     { label: 'Approvals', value: sumReviewerMetric(reviewerRows, 'approvals'), tone: 'approvals' },
-    { label: 'Useful signals', value: sumReviewerMetric(reviewerRows, 'usefulnessSignals'), tone: 'usefulness' },
+    { label: 'Useful comments', value: sumReviewerMetric(reviewerRows, 'usefulnessSignals'), tone: 'usefulness' },
     { label: 'Risky approvals', value: sumReviewerMetric(reviewerRows, 'riskyApprovals'), tone: 'risk' },
   ].filter((item) => item.value > 0);
 
-  const topComments = reviewerRows
-    .filter((reviewer) => toCount(reviewer?.comments) > 0)
-    .slice(0, 8)
-    .map((reviewer) => ({
-      label: reviewer.name,
-      segments: [
-        { label: 'Comments', value: reviewer.comments, tone: 'comments' },
-        { label: 'Reviews', value: reviewer.reviews, tone: 'reviews' },
-        { label: 'Approvals', value: reviewer.approvals, tone: 'approvals' },
-      ],
-      login: reviewer.login,
-      detail: `${reviewer.threadComments} thread comments | ${reviewer.prCount} PRs`,
-    }));
+  // Each "Top reviewers by…" list: the visible table rows, busiest first
+  // by its own number (not the table's sort), at most 8.
+  const topBy = (pick: (reviewer: ReviewerRow) => number) =>
+    [...reviewerRows]
+      .filter((reviewer) => pick(reviewer) > 0)
+      .sort((a, b) => pick(b) - pick(a) || String(a.name || a.login).localeCompare(String(b.name || b.login)))
+      .slice(0, 8);
 
-  const topApprovals = reviewerRows
-    .filter((reviewer) => toCount(reviewer?.approvals) > 0)
-    .slice(0, 8)
-    .map((reviewer) => ({
+  const topComments = topBy((reviewer) => toCount(reviewer?.comments)).map((reviewer) => {
+    const threadComments = Math.min(toCount(reviewer.threadComments), toCount(reviewer.comments));
+    return {
       label: reviewer.name,
       segments: [
-        { label: 'Approvals', value: reviewer.approvals, tone: 'approvals' },
-        { label: 'Risk signals', value: reviewer.riskyApprovals, tone: 'risk' },
-        { label: 'High-risk', value: reviewer.highRiskApprovals, tone: 'risk' },
+        { label: 'In review threads', value: threadComments, tone: 'comments' },
+        { label: 'Top-level', value: toCount(reviewer.comments) - threadComments, tone: 'reviews' },
       ],
       login: reviewer.login,
-      detail: `${reviewer.riskyApprovals} risky | ${reviewer.highRiskApprovals} high-risk`,
-    }));
+      detail: `${threadComments} in review threads | ${reviewer.prCount} PRs`,
+    };
+  });
 
-  const topUsefulness = reviewerRows
-    .filter((reviewer) => toCount(reviewer?.usefulnessSignals) > 0)
-    .slice(0, 8)
-    .map((reviewer) => ({
+  // Approvals split by risk, adding up to their approvals (high-risk ones
+  // are also risky).
+  const topApprovals = topBy((reviewer) => toCount(reviewer?.approvals)).map((reviewer) => {
+    const approvals = toCount(reviewer.approvals);
+    const highRisk = Math.min(toCount(reviewer.highRiskApprovals), approvals);
+    const risky = Math.min(Math.max(toCount(reviewer.riskyApprovals), highRisk), approvals);
+    return {
       label: reviewer.name,
       segments: [
-        { label: 'Resolved threads', value: reviewer.resolvedThreadComments, tone: 'usefulness' },
-        { label: 'Comments followed', value: reviewer.commentsFollowedByAuthorCommit, tone: 'usefulness' },
+        { label: 'Not risky', value: approvals - risky, tone: 'approvals' },
+        { label: 'Risky', value: risky - highRisk, tone: 'risk' },
+        { label: 'High-risk', value: highRisk, tone: 'risk' },
       ],
       login: reviewer.login,
-      detail: `${reviewer.commentsFollowedByAuthorCommit} comments followed by author commits`,
-    }));
+      detail: `${risky} risky | ${highRisk} high-risk`,
+    };
+  });
+
+  const topUsefulness = topBy((reviewer) => toCount(reviewer?.usefulnessSignals)).map((reviewer) => ({
+    label: reviewer.name,
+    value: toCount(reviewer.usefulnessSignals),
+    tone: 'usefulness',
+    login: reviewer.login,
+    detail: `${formatShare(toCount(reviewer.usefulnessSignals), toCount(reviewer.comments))} of their ${toCount(reviewer.comments)} comments`,
+  }));
 
   const range = getNormalizedStatsDateRange();
   const reviewerCommentsData = aggregateReviewerCommentsTimeline(rows, actorsMap, range);
@@ -121,11 +130,11 @@ export function StatsVisuals({ stats, rows = [], actorsMap = {} }: StatsVisualsP
   return (
     <div className="stats-visuals">
       <GraphCard title="Visible metric totals" subtitle="Based on the reviewers currently shown in the table" items={visibleTotals} onHeaderClick={() => setSortBy('comments')} />
-      <GraphCard title="Top reviewers by comments" subtitle="Comments on others' PRs from the visible table rows" items={topComments} onHeaderClick={() => setSortBy('comments')} />
-      <GraphCard title="Top reviewers by approvals" subtitle="Approvals, with risky/high-risk context" items={topApprovals} onHeaderClick={() => setSortBy('approvals')} />
+      <GraphCard title="Top reviewers by comments" subtitle="Comments on others' PRs, of the reviewers in the table" items={topComments} onHeaderClick={() => setSortBy('comments')} />
+      <GraphCard title="Top reviewers by approvals" subtitle="Approvals, split by how risky they were" items={topApprovals} onHeaderClick={() => setSortBy('approvals')} />
       <GraphCard
-        title="Top reviewers by useful signals"
-        subtitle="Signals combine resolved threads and comments followed by author commits"
+        title="Top reviewers by useful comments"
+        subtitle="Comments whose thread was resolved, or that the author committed within 2 days of"
         items={topUsefulness}
         onHeaderClick={() => setSortBy('usefulnessSignals')}
       />
@@ -133,13 +142,15 @@ export function StatsVisuals({ stats, rows = [], actorsMap = {} }: StatsVisualsP
       <ReviewMatrixCard rows={rows} actorsMap={actorsMap} />
       <ReviewerActivityChart
         chartData={reviewerCommentsDataSorted}
-        titleOverride="Comments and reviews over time per author"
-        subtitleOverride={`Heatmap + line trends for top ${reviewerCommentsDataSorted.series.length} authors (comments and reviews, excluding approvals).`}
+        titleOverride="Comments and reviews over time per reviewer"
+        subtitleOverride={`The ${reviewerCommentsDataSorted.series.length} busiest reviewers, by day, in the dates.`}
+        countedText="Counts comments (in review threads and top-level) and reviews that aren't approvals, on other people's PRs. Bots are left out."
       />
       <ReviewerActivityChart
         chartData={reviewerApprovalsData}
-        titleOverride="Approvals over time per author"
-        subtitleOverride={`Heatmap + line trends for top ${reviewerApprovalsData.series.length} authors (approval activity only).`}
+        titleOverride="Approvals over time per reviewer"
+        subtitleOverride={`The ${reviewerApprovalsData.series.length} reviewers with the most approvals, by day, in the dates.`}
+        countedText="Counts approvals of other people's PRs. Bots are left out."
       />
     </div>
   );

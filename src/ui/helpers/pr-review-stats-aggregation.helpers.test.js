@@ -307,7 +307,7 @@ describe("review stats aggregation helpers", () => {
       ]);
     });
 
-    test("given author commits around a reviewer comment, when building stats, then only later author commits count and 'within 24h' includes exactly 24h", () => {
+    test("given author commits around a reviewer comment, when building stats, then only author commits within 2 days after count and 'within 24h' includes exactly 24h", () => {
       const { buildReviewerStats } = createHelpers();
 
       const result = buildReviewerStats(
@@ -328,6 +328,11 @@ describe("review stats aggregation helpers", () => {
             commentEvents: [comment("reviewer-c", "2026-07-10T12:00:00Z")],
             activityEvents: [authorCommit("2026-07-10T11:00:00Z"), authorCommit("2026-07-10T13:00:00Z", "reviewer-c")],
           }),
+          // An author commit 3 days later: not about the comment.
+          row("4", {
+            commentEvents: [comment("reviewer-d", "2026-07-10T12:00:00Z")],
+            activityEvents: [authorCommit("2026-07-13T12:00:00Z")],
+          }),
         ],
         {},
       );
@@ -335,7 +340,11 @@ describe("review stats aggregation helpers", () => {
       expect(reviewerByLogin(result, "reviewer-a")).toMatchObject({
         commentsFollowedByAuthorCommit: 1,
         commentsFollowedByAuthorCommitWithin24h: 1,
-        usefulnessSignals: 2,
+        usefulnessSignals: 1,
+      });
+      expect(reviewerByLogin(result, "reviewer-d")).toMatchObject({
+        commentsFollowedByAuthorCommit: 0,
+        usefulnessSignals: 0,
       });
       expect(reviewerByLogin(result, "reviewer-b")).toMatchObject({
         commentsFollowedByAuthorCommit: 1,
@@ -347,7 +356,53 @@ describe("review stats aggregation helpers", () => {
         commentsFollowedByAuthorCommitWithin24h: 0,
         usefulnessSignals: 0,
       });
-      expect(result.summary.usefulnessSignals).toBe(3);
+      expect(result.summary.usefulnessSignals).toBe(2);
+    });
+
+    test("given a comment whose thread was resolved and that the author committed after, when building stats, then it is one useful comment", () => {
+      const { buildReviewerStats } = createHelpers();
+
+      const result = buildReviewerStats(
+        [
+          row("1", {
+            commentEvents: [
+              comment("reviewer-a", "2026-07-10T12:00:00Z", { conversationResolved: true }),
+              comment("reviewer-a", "2026-07-10T12:05:00Z"),
+            ],
+            activityEvents: [authorCommit("2026-07-10T15:00:00Z")],
+          }),
+        ],
+        {},
+      );
+
+      expect(reviewerByLogin(result, "reviewer-a")).toMatchObject({ comments: 2, usefulnessSignals: 2, resolvedThreadComments: 1 });
+      expect(result.summary.usefulnessSignals).toBeLessThanOrEqual(result.summary.commentsOnOthersPrs);
+    });
+
+    test("given bots' comments, reviews, approvals and open threads, when building stats, then none of them count", () => {
+      const { buildReviewerStats } = createHelpers();
+
+      const result = buildReviewerStats(
+        [
+          row("1", {
+            commentEvents: [
+              comment("github-actions", "2026-07-10T12:00:00Z", { channel: "top-level" }),
+              comment("codecov[bot]", "2026-07-10T12:01:00Z", { channel: "top-level" }),
+              comment("reviewer-a", "2026-07-10T12:02:00Z"),
+            ],
+            reviews: [
+              { authorLogin: "copilot-pull-request-reviewer", submittedAt: "2026-07-10T12:00:00Z", state: "COMMENTED" },
+              { authorLogin: "reviewer-a", submittedAt: "2026-07-10T13:00:00Z", state: "APPROVED" },
+            ],
+            metrics: { approvals: [{ login: "app/some-app", approvedAt: "2026-07-10T12:00:00Z" }] },
+            reviewThreads: [{ isResolved: false, comments: [{ authorLogin: "coderabbitai", createdAt: "2026-07-10T12:00:00Z" }] }],
+          }),
+        ],
+        {},
+      );
+
+      expect(result.reviewerRows.map((reviewer) => reviewer.login)).toEqual(["reviewer-a"]);
+      expect(result.summary).toMatchObject({ commentsOnOthersPrs: 1, approvals: 0, openConversations: 0 });
     });
 
     test("given a date range, when building stats, then only PRs with in-range non-author activity or open threads count as rows", () => {

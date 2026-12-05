@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from 'react';
 import { usePrData } from './PrDataContext';
-import { formatStatsRangeDate, recentStatsStartDate, RECENT_STATS_DAYS } from '../helpers/stats-period.helpers.ts';
+import { formatStatsRangeDate, localDayEndIso, localDayStartIso, recentStatsStartDate, RECENT_STATS_DAYS } from '../helpers/stats-period.helpers.ts';
 
 // The one date range Review stats and the Authors view share: Review
 // stats' Start and End dates (statsViewState). Both offer "Last 90 days"
@@ -82,7 +82,7 @@ export function useStatsRange(): StatsRange {
   );
   return useMemo(() => {
     // A day either way still counts as the preset: the app's dates were set
-    // when it loaded, and an open page passes midnight (UTC).
+    // when it loaded, and an open page passes midnight.
     const startMs = Date.parse(`${startDate}T00:00:00Z`);
     const presetDays =
       startDate && !endDate
@@ -116,8 +116,9 @@ export function useStatsRange(): StatsRange {
     return {
       kind,
       presetDays,
-      since: startDate ? startMs : Number.NEGATIVE_INFINITY,
-      until: endDate ? Date.parse(`${endDate}T23:59:59.999Z`) : Number.POSITIVE_INFINITY,
+      // The viewer's local midnights, as Review stats counts them.
+      since: startDate ? Date.parse(localDayStartIso(startDate)) : Number.NEGATIVE_INFINITY,
+      until: endDate ? Date.parse(localDayEndIso(endDate)) + 999 : Number.POSITIVE_INFINITY,
       startDate,
       endDate,
       words,

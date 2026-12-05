@@ -38,8 +38,8 @@ const SORT_OPTIONS = [
   ['highRiskApprovals', 'High-risk approvals'],
   ['approvals', 'Approvals'],
   ['comments', "Comments on others' PRs"],
-  ['usefulnessSignals', 'Comment usefulness signals'],
-  ['commentsFollowedByAuthorCommit', 'Comments followed by author commit'],
+  ['usefulnessSignals', 'Useful comments'],
+  ['commentsFollowedByAuthorCommit', 'Comments followed by an author commit'],
   ['resolvedThreadComments', 'Resolved thread comments'],
   ['reviews', 'Reviews'],
 ];
@@ -51,7 +51,7 @@ export const REVIEW_STATS_FILTER_MODES = [
   ['all', 'All reviewers'],
   ['risky-only', 'risky approvals'],
   ['high-risk-approvals', 'high-risk approvals'],
-  ['useful-comments', 'useful-comment signals'],
+  ['useful-comments', 'useful comments'],
 ] as const;
 
 // The shared non-credential-field attributes (form-parsing.helpers.ts);

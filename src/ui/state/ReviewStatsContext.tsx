@@ -62,7 +62,7 @@ export const buildActivityTrendNote = (chartData: ReviewerTimeline | null | unde
     0,
   );
   const avgDaily = chartData.dates.length > 0 ? Math.round(totalActivity / chartData.dates.length) : 0;
-  return `Total reviewer activity: ${totalActivity} events across ${chartData.dates.length} days (~${avgDaily}/day). Showing top ${chartData.series.length} reviewers. Activity includes comments and submitted reviews on PRs authored by others, excluding Copilot actors.`;
+  return `Total reviewer activity: ${totalActivity} events across ${chartData.dates.length} days (~${avgDaily}/day). Showing top ${chartData.series.length} reviewers. Activity includes comments and submitted reviews on PRs authored by others, leaving out bots.`;
 };
 
 const buildDefaultReviewStats = (): ReviewStatsValue => {

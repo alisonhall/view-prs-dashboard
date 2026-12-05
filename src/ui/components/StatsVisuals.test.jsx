@@ -41,7 +41,7 @@ describe('StatsVisuals', () => {
     expect(screen.getByText('Visible metric totals')).toBeInTheDocument();
     expect(screen.getByText('Top reviewers by comments')).toBeInTheDocument();
     expect(screen.getByText('Top reviewers by approvals')).toBeInTheDocument();
-    expect(screen.getByText('Top reviewers by useful signals')).toBeInTheDocument();
+    expect(screen.getByText('Top reviewers by useful comments')).toBeInTheDocument();
     expect(document.querySelectorAll('.stats-graph-card')).toHaveLength(4);
   });
 
@@ -56,7 +56,29 @@ describe('StatsVisuals', () => {
       },
     );
 
-    expect(screen.getByText('Comments and reviews over time per author')).toBeInTheDocument();
+    expect(screen.getByText('Comments and reviews over time per reviewer')).toBeInTheDocument();
+  });
+
+  test('given reviewers in the table\'s order, when rendering, then each top list is ordered by its own number, and approvals split by risk add up', () => {
+    const base = buildReviewerRows()[0];
+    const reviewerRows = [
+      { ...base, name: 'Few comments', login: 'few', comments: 1, threadComments: 1, approvals: 9, riskyApprovals: 3, highRiskApprovals: 1, usefulnessSignals: 1 },
+      { ...base, name: 'Many comments', login: 'many', comments: 20, threadComments: 5, approvals: 1, riskyApprovals: 0, highRiskApprovals: 0, usefulnessSignals: 12 },
+    ];
+    renderVisuals({ stats: { reviewerRows }, rows: [], actorsMap: {} });
+
+    const card = (title) => screen.getByText(title).closest('.stats-graph-card');
+    const names = (title) => Array.from(card(title).querySelectorAll('.stats-graph-label')).map((node) => node.textContent);
+    expect(names('Top reviewers by comments')[0]).toContain('Many comments');
+    expect(names('Top reviewers by approvals')[0]).toContain('Few comments');
+    expect(names('Top reviewers by useful comments')[0]).toContain('Many comments');
+    // Comments: 20 (5 in threads, 15 top-level), not comments + reviews + approvals.
+    expect(card('Top reviewers by comments')).toHaveTextContent('20');
+    expect(card('Top reviewers by comments')).toHaveTextContent('5 in review threads');
+    // Approvals: 9, of which 3 risky (1 high-risk) - not 9 + 3 + 1.
+    expect(card('Top reviewers by approvals')).toHaveTextContent('9');
+    expect(card('Top reviewers by approvals')).not.toHaveTextContent('13');
+    expect(card('Top reviewers by useful comments')).toHaveTextContent('60% of their 20 comments');
   });
 
   test('given a graph card header click, when clicked, then setStatsViewState fires with the matching sortBy', () => {
