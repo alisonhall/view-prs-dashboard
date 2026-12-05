@@ -160,6 +160,54 @@ describe('buildAuthorStats: sources, team and range', () => {
     expect(team).toMatchObject({ firstReviewMs: 7 * H, size: 50 });
   });
 
+  test('a first response is anyone else\'s first review or comment; time to merge runs from ready for review', () => {
+    const stats = buildAuthorStats(
+      [
+        pr(10, {
+          readyForReviewAt: '2026-07-01T02:00:00Z',
+          commentEvents: [
+            { actor: 'bo', channel: 'top-level', occurredAt: '2026-07-01T03:00:00Z' },
+            { actor: 'github-actions', channel: 'top-level', occurredAt: '2026-07-01T02:01:00Z' },
+          ],
+          reviews: [review('cy', '2026-07-01T06:00:00Z', 'APPROVED')],
+          mergedAt: '2026-07-01T12:00:00Z',
+        }),
+      ],
+      'ana',
+      key,
+    );
+    // Bo's comment an hour after it was ready (the bot's doesn't count).
+    expect(stats.firstReviewMs).toBe(1 * H);
+    expect(stats.mergeMs).toBe(10 * H);
+  });
+
+  test('their open PRs with no response yet are still waiting, apart from the median', () => {
+    const now = Date.parse('2026-07-03T00:00:00Z');
+    const stats = buildAuthorStats(
+      [
+        { ...pr(11, { reviews: [review('bo', '2026-07-01T04:00:00Z')] }), section: 'open' as const },
+        { ...pr(12, {}), section: 'open' as const },
+        { ...pr(13, { createdAt: '2026-07-02T00:00:00Z' }), section: 'open' as const },
+        { ...pr(14, {}), section: 'draft' as const },
+      ],
+      'ana',
+      key,
+      { now },
+    );
+    expect(stats.firstReviewMs).toBe(4 * H);
+    expect(stats.stillWaiting).toMatchObject({ prs: 2, longestMs: 48 * H });
+    expect(stats.stillWaiting.sources.map(({ entry }) => entry.prNumber)).toEqual(['12', '13']);
+  });
+
+  test('their reviews of others count PRs they only commented on', () => {
+    const { given } = buildAuthorStats(
+      [pr(15, { authorLogin: 'bo', commentEvents: [{ actor: 'ana', channel: 'thread', occurredAt: '2026-07-01T02:00:00Z' }] })],
+      'ana',
+      key,
+    );
+    expect(given).toMatchObject({ prs: 1, approvedPrs: 0, firstResponseMs: 2 * H });
+  });
+
   test('with a start, only PRs opened since then count, for the author and the team', () => {
     const since = authorStatsRangeStart('90d', Date.parse('2026-07-15T00:00:00Z'));
     const stats = buildAuthorStats(rows, 'ana', key, { since });

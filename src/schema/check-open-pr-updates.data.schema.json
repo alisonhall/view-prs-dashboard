@@ -274,6 +274,18 @@
             "$ref": "#/$defs/assignee"
           }
         },
+        "requestedTeams": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["slug", "name"],
+            "properties": {
+              "slug": { "type": "string" },
+              "name": { "type": "string" }
+            }
+          }
+        },
         "assignees": {
           "type": "array",
           "items": {

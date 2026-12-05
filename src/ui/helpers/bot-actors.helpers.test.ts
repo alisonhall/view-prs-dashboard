@@ -1,4 +1,4 @@
-import { isBotActor } from './bot-actors.helpers';
+import { isBotActor, parseBotLogins, setExtraBotLogins } from './bot-actors.helpers';
 
 describe('isBotActor', () => {
   test('bots however GitHub names them: [bot], app/, and known bots without [bot]', () => {
@@ -17,5 +17,17 @@ describe('isBotActor', () => {
     ['alisonhall', 'bob', 'robotics-fan', 'abbot', 'github-actions-user', ''].forEach((login) =>
       expect([login, isBotActor(login)]).toEqual([login, false]),
     );
+  });
+
+  test('other bots the viewer names count too, however written', () => {
+    expect(isBotActor('ci-runner')).toBe(false);
+    setExtraBotLogins(parseBotLogins('@ci-runner, Deploy-App[bot]\nrelease-train'));
+    expect(['ci-runner', 'CI-Runner[bot]', 'deploy-app', 'release-train'].map((login) => isBotActor(login))).toEqual([true, true, true, true]);
+    setExtraBotLogins([]);
+    expect(isBotActor('ci-runner')).toBe(false);
+  });
+
+  test('a typed list of logins: commas, spaces or lines, no @, each once', () => {
+    expect(parseBotLogins(' a, @b  c\na ')).toEqual(['a', 'b', 'c']);
   });
 });
