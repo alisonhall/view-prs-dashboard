@@ -52,6 +52,19 @@ describe('buildAuthorComparison', () => {
   });
 
   test('no one picked: nothing', () => {
-    expect(buildAuthorComparison(rows, [], key)).toEqual({ rows: [], months: [], mergedByMonth: {}, linesByMonth: {} });
+    expect(buildAuthorComparison(rows, [], key)).toMatchObject({ rows: [], months: [], mergedByMonth: {}, linesByMonth: {} });
+  });
+
+  test("the team's PRs opened, merged and lines changed per author: everyone's, not only those picked, bots left out", () => {
+    const withBot = [...rows, pr(6, { authorLogin: 'dependabot[bot]', mergedAt: '2026-07-02T12:00:00Z', additions: 500 })];
+    // 5 PRs (3 merged, 126 lines) over ana, bo and cy.
+    expect(buildAuthorComparison(withBot, ['ana'], key).teamPerAuthor).toEqual({ authors: 3, prs: 5 / 3, merged: 1, lines: 42 });
+    // In a range: ana's 3 and cy's 1.
+    expect(buildAuthorComparison(rows, ['ana'], key, { since: Date.parse('2026-06-30T00:00:00Z') }).teamPerAuthor).toEqual({
+      authors: 2,
+      prs: 2,
+      merged: 1,
+      lines: 58,
+    });
   });
 });

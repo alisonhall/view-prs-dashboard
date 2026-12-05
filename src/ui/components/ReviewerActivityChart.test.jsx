@@ -3,7 +3,7 @@
 const { render, screen, fireEvent } = require('@testing-library/react');
 const userEvent = require('@testing-library/user-event').default;
 require('@testing-library/jest-dom');
-const { ReviewerActivityChart, niceYTicks } = require('./ReviewerActivityChart');
+const { ReviewerActivityChart, niceYTicks, runningTotals } = require('./ReviewerActivityChart');
 const { ReviewStatsContext, defaultReviewStats } = require('../state/ReviewStatsContext');
 
 const buildChartData = () => ({
@@ -103,22 +103,40 @@ describe('ReviewerActivityChart', () => {
     expect(jamieButton).toHaveStyle({ opacity: '1' });
   });
 
-  test('given a dot, when hovered, then the tooltip shows text and hides on mouse leave', () => {
+  // The line chart's dots: round, unlike the heatmap's cells.
+  const dotTitled = (title) =>
+    Array.from(document.querySelectorAll(`[title="${title}"]`)).find((el) => el.getAttribute('style')?.includes('border-radius: 50%'));
+
+  test('given a dot, when hovered, then the tooltip shows its running total and hides on mouse leave', () => {
     renderChart({ chartData: buildChartData() });
 
-    // Both the heatmap cell and the line-chart dot share the same title text
-    // for a given author/date - the dot is the one with a round border-radius.
-    const dot = Array.from(document.querySelectorAll('[title="Alex on Jul 1: 2 events"]')).find(
-      (el) => el.getAttribute('style')?.includes('border-radius: 50%'),
-    );
+    // Running total by default: Alex's 2 then 4 reads 2 then 6.
+    expect(dotTitled('Alex by Jul 1: 2 in all (2 that day)')).toBeTruthy();
+    const dot = dotTitled('Alex by Jul 2: 6 in all (4 that day)');
     expect(dot).toBeTruthy();
 
     fireEvent.mouseEnter(dot);
-    expect(screen.getByText('Alex | Jul 1 | 2')).toBeInTheDocument();
+    const tooltip = screen.getByText('Alex by Jul 2: 6 in all (4 that day)', { selector: 'div:not([title])' });
+    expect(tooltip).toBeVisible();
 
     fireEvent.mouseLeave(dot);
-    const tooltip = screen.getByText('Alex | Jul 1 | 2');
     expect(tooltip).toHaveStyle({ display: 'none' });
+  });
+
+  test('given Per day, then the line shows each day on its own', () => {
+    renderChart({ chartData: buildChartData() });
+    expect(screen.getByRole('button', { name: 'Running total' })).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Per day' }));
+
+    expect(screen.getByRole('button', { name: 'Per day' })).toHaveAttribute('aria-pressed', 'true');
+    expect(dotTitled('Alex on Jul 2: 4 events')).toBeTruthy();
+    expect(dotTitled('Alex by Jul 2: 6 in all (4 that day)')).toBeFalsy();
+  });
+
+  test('runningTotals adds up each value with those before it', () => {
+    expect(runningTotals([2, 0, 3, 1])).toEqual([2, 2, 5, 6]);
+    expect(runningTotals([])).toEqual([]);
   });
 
   test('given a custom bucketTimelineChartData, when rendering, then it is used for buckets', () => {

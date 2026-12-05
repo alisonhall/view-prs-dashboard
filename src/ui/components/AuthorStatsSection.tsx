@@ -39,6 +39,7 @@ import { AuthorPrLinkRow, authorPrRowKey } from './AuthorPrLinkRow';
 import { createPrUserInitialsHelpers } from '../helpers/pr-user-initials.helpers.ts';
 import { AuthorLink } from './AuthorLink';
 import { Avatar } from './ui/Avatar';
+import { localMonthOf } from '../helpers/stats-period.helpers.ts';
 import { useStatsRange } from '../state/useStatsRange';
 import { useStatsSkip } from '../state/useStatsSkip';
 import { useTabState } from '../state/TabStateContext';
@@ -82,7 +83,8 @@ export const AUTHOR_STATS_EXPLANATIONS = {
   firstResponse:
     "The median time from a PR being ready for review to their first review of it or comment on it, over the other people's PRs they responded to. From when they were asked: Response time and queue, in Review stats. With 'Leave weekends out of waits', Saturdays and Sundays don't count.",
   reviewsMostFor: 'Whose PRs they reviewed the most (once per PR).',
-  months: 'Their PRs by the month they were opened: how many, and the median wait for a first response and to merge.',
+  months:
+    "Their PRs by the month they were opened: how many, and the median wait for a first response and to merge. This month isn't over yet, so it says so far: its count is still growing, and its slow PRs may not have merged yet.",
   bySize: 'Their PRs by lines added plus deleted: the median wait for a first response and to merge for each size.',
 };
 
@@ -287,6 +289,7 @@ export function AuthorStatsSection() {
   };
   const changesShare = stats.reviewedPrs ? stats.changesRequestedPrs / stats.reviewedPrs : null;
   const rangeWords = range.kind === 'all' ? 'stored' : `opened ${range.words}`;
+  const thisMonth = localMonthOf();
 
   return (
     <section className="author-insights-section author-stats" aria-label="Stats">
@@ -383,7 +386,7 @@ export function AuthorStatsSection() {
             title="Over time"
             explanation={AUTHOR_STATS_EXPLANATIONS.months}
             firstColumn="Month"
-            rows={stats.months.map((month) => ({ ...month, label: formatMonth(month.month) }))}
+            rows={stats.months.map((month) => ({ ...month, label: `${formatMonth(month.month)}${month.month === thisMonth ? ' (so far)' : ''}` }))}
             empty="No opening dates known"
           />
           <BarsTable title="By size" explanation={AUTHOR_STATS_EXPLANATIONS.bySize} firstColumn="Size" rows={stats.bySize} empty="" />

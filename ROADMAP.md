@@ -229,10 +229,10 @@ Improvements noted once PRs could come from several repos and sources (subscript
     - [x] ~~9. Stale review requests and team requests~~ - done (2026-12-05): Response time and queue counts requests waiting over 30 days apart (`Over 30 days`), and the longest wait leaves them out; a team asked for a review gets a row with its queue (the script now keeps `requestedTeams`, from each row's next refresh).
     - [x] ~~Also: a field for other bots~~ - done (2026-12-05): `Other bots (logins)`, beside Leave out in both views (kept in this browser, as those are), rather than in Settings.
   - Batch 3, easier to read:
-    - [ ] 10. Calmer over-time line charts (weekly points, running totals, or a small chart per person).
-    - [ ] 11. The current month marked as unfinished in Compare's By month and the Authors view's Over time.
-    - [ ] 12. A shorter Review stats page: the table nearer the top, the "Top reviewers by…" cards (which repeat it) dropped or folded away.
-    - [ ] 13. Compare: which way is better for each column (longer waits are worse), and the team's average PRs opened and merged per author.
+    - [x] ~~10. Calmer over-time line charts~~ - done (2026-12-05): Review stats' two over-time line charts show each reviewer's `Running total` by default (lines that only climb), with `Per day` (or `Per period`) beside it.
+    - [x] ~~11. The current month marked as unfinished~~ - done (2026-12-05): `(so far)` on its label in Compare's `By month` (dashed segment, hollow dot, a note) and the Authors view's `Over time`.
+    - [x] ~~12. A shorter Review stats page~~ - done (2026-12-05): the table comes right after the four cards; `Visible metric totals` is gone and the three "Top reviewers by…" cards fold under `Top reviewers as bars`; the other charts follow the table.
+    - [x] ~~13. Compare: which way is better, and team averages~~ - done (2026-12-05): `lower is better` / `higher is better` under the headings where one is, the best value marked; the Team row's PRs opened, merged and lines changed are averages per author over the whole team.
   - Batch 4, new:
     - [ ] 14. Useful comments tightened: a commit counts only when it changes the commented file (needs the commits' files).
     - [ ] 15. `Last 30 days` in the Authors view.

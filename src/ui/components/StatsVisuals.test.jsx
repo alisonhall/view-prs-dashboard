@@ -35,14 +35,18 @@ describe('StatsVisuals', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  test('given reviewer rows, when rendering, then the metric-total and top-reviewer graph cards render', () => {
+  test('given reviewer rows, when rendering, then the top-reviewer graph cards render folded away, without the totals card', () => {
     renderVisuals({ stats: { reviewerRows: buildReviewerRows() }, rows: [], actorsMap: {} });
 
-    expect(screen.getByText('Visible metric totals')).toBeInTheDocument();
+    expect(screen.queryByText('Visible metric totals')).not.toBeInTheDocument();
     expect(screen.getByText('Top reviewers by comments')).toBeInTheDocument();
     expect(screen.getByText('Top reviewers by approvals')).toBeInTheDocument();
     expect(screen.getByText('Top reviewers by useful comments')).toBeInTheDocument();
-    expect(document.querySelectorAll('.stats-graph-card')).toHaveLength(4);
+    expect(document.querySelectorAll('.stats-graph-card')).toHaveLength(3);
+    // The table has the same numbers, so they start folded.
+    const folded = document.querySelector('details.stats-visuals-top');
+    expect(folded).not.toHaveAttribute('open');
+    expect(folded.querySelectorAll('.stats-graph-card')).toHaveLength(3);
   });
 
   test('given aggregateReviewerCommentsTimeline returns series, when rendering, then the activity chart renders', () => {

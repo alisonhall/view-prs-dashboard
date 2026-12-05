@@ -4,6 +4,7 @@ import {
   localDateOf,
   localDayEndIso,
   localDayStartIso,
+  localMonthOf,
   previousStatsPeriod,
   recentStatsStartDate,
   statsRangeOfDates,
@@ -64,5 +65,10 @@ describe('dates in the viewer\'s time zone', () => {
     expect(localDateOf(lateEvening)).toBe('2026-12-05');
     expect(recentStatsStartDate(lateEvening, 1)).toBe('2026-12-05');
     expect(recentStatsStartDate(lateEvening, 90)).toBe('2026-09-07');
+  });
+
+  test('the local month: still November until local midnight', () => {
+    expect(localMonthOf(new Date(2026, 10, 30, 23, 59).getTime())).toBe('2026-11');
+    expect(localMonthOf(new Date(2026, 11, 1, 0, 0).getTime())).toBe('2026-12');
   });
 });
