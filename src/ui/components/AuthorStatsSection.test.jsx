@@ -65,7 +65,7 @@ describe('AuthorStatsSection', () => {
 
     expect(screen.getByRole('heading', { name: 'Across their 2 PRs stored' })).toBeInTheDocument();
     // First reviews after 5h and 3h.
-    expect(card('First review')).toHaveTextContent('4hmedian, over 2 PRs');
+    expect(card('First response')).toHaveTextContent('4hmedian, over 2 PRs');
     expect(card('Time to merge')).toHaveTextContent('2.5 daysmedian, over 1 merged PR');
     expect(card('Size')).toHaveTextContent('40 linesmedian, over 1 PR');
     expect(card('Changes requested')).toHaveTextContent('50%1 of 2 reviewed PRs');
@@ -114,7 +114,7 @@ describe('AuthorStatsSection', () => {
 
   test('says what is missing rather than showing 0', () => {
     renderSection('hubot');
-    expect(card('First review')).toHaveTextContent('-No reviewed PRs yet');
+    expect(card('First response')).toHaveTextContent('-No responses yet');
     expect(card('Time to merge')).toHaveTextContent('-No merged PRs yet');
     expect(card('Size')).toHaveTextContent('-No sizes known yet');
     expect(card('Reviewed most by')).toHaveTextContent('No reviews yet');
@@ -142,7 +142,7 @@ describe('AuthorStatsSection', () => {
     };
     renderSection('octocat', rows);
     // First reviews 5h, 3h and 1h; merges 60h and 6h; sizes 40 and 100.
-    expect(card('First review')).toHaveTextContent('Team: 3h');
+    expect(card('First response')).toHaveTextContent('Team: 3h');
     expect(card('Time to merge')).toHaveTextContent('Team: 33h');
     expect(card('Size')).toHaveTextContent('Team: 70 lines');
     expect(card('Changes requested')).toHaveTextContent('Team: 33%');
@@ -150,7 +150,7 @@ describe('AuthorStatsSection', () => {
 
   test('Show PRs lists the PRs behind a number, longest wait first', () => {
     renderSection('octocat');
-    const firstReview = card('First review');
+    const firstReview = card('First response');
     expect(within(firstReview).getByText('Show PRs (2)')).toBeInTheDocument();
     const items = within(firstReview).getAllByRole('listitem');
     expect(items.map((item) => within(item).getByRole('link').textContent)).toEqual(['web#1 Add login', 'api#1']);
@@ -199,7 +199,7 @@ describe('AuthorStatsSection', () => {
     fireEvent.blur(lines);
     expect(screen.getByRole('heading', { name: 'Across their 1 PR stored' })).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('1 PR left out');
-    expect(JSON.parse(window.localStorage.getItem(STATS_SKIP_STORAGE_KEY))).toEqual({ skipUnderLines: 41, skipLabels: [] });
+    expect(JSON.parse(window.localStorage.getItem(STATS_SKIP_STORAGE_KEY))).toEqual({ skipUnderLines: 41, skipLabels: [], skipWeekends: false, extraBots: [] });
   });
 
   test('a page left open past midnight still reads as the last 90 days', () => {
@@ -219,17 +219,17 @@ describe('AuthorStatsSection', () => {
     window.localStorage.clear();
     renderSection('octocat');
     expect(screen.getByRole('heading', { name: 'No PRs opened in the last 90 days' })).toBeInTheDocument();
-    expect(screen.queryByRole('group', { name: 'First review' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Their response time' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'All time' })).toBeInTheDocument();
   });
 
   test("their reviews of others: how many, how soon, how they ended, and whose", () => {
     renderSection('hubot');
     expect(screen.getByRole('heading', { name: 'Their reviews of others' })).toBeInTheDocument();
-    expect(card('PRs reviewed')).toHaveTextContent('2approved 0, asked for changes on 1');
+    expect(card('PRs responded to')).toHaveTextContent('2approved 0, asked for changes on 1');
     // First responses after 5h and 3h.
-    expect(card('First response')).toHaveTextContent('4hmedian, over 2 PRs');
-    expect(within(card('First response')).getByText('Show PRs (2)')).toBeInTheDocument();
+    expect(card('Their response time')).toHaveTextContent('4hmedian, over 2 PRs');
+    expect(within(card('Their response time')).getByText('Show PRs (2)')).toBeInTheDocument();
     expect(within(card('Reviews most for')).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['OCoctocat2 PRs']);
   });
 
@@ -242,13 +242,13 @@ describe('AuthorStatsSection', () => {
   test('someone who only reviews still gets their reviews of others', () => {
     renderSection('mona');
     expect(screen.getByRole('heading', { name: 'No PRs stored' })).toBeInTheDocument();
-    expect(card('PRs reviewed')).toHaveTextContent('1approved 1');
+    expect(card('PRs responded to')).toHaveTextContent('1approved 1');
   });
 
   test('Over time and By size tables, with a bar per wait', () => {
     renderSection('octocat');
     const months = within(card('Over time')).getAllByRole('row').map((row) => row.textContent);
-    expect(months[0]).toBe('MonthPRsFirst reviewTime to merge');
+    expect(months[0]).toBe('MonthPRsFirst responseTime to merge');
     expect(months.slice(1)).toEqual([expect.stringMatching(/^Jul 2026\s*24h2\.5 days$/)]);
     const sizes = within(card('By size')).getAllByRole('row').map((row) => row.textContent);
     expect(sizes.slice(1)).toEqual(['Under 100 lines15h2.5 days', '100 to 499 lines0--', '500+ lines0--']);
@@ -264,7 +264,7 @@ describe('AuthorStatsSection', () => {
       };
     });
     renderSection('octocat', rows);
-    expect(card('First review')).toHaveTextContent('1 in 10 over 20h');
+    expect(card('First response')).toHaveTextContent('1 in 10 over 20h');
     expect(card('Time to merge')).not.toHaveTextContent('1 in 10');
   });
 });

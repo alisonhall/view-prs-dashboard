@@ -791,6 +791,16 @@ const computePrRow = (input) => {
       .filter((person) => person.login !== ""),
     (person) => person.login,
   );
+  // Review requests to a team (a Team has a slug, not a login).
+  const requestedTeams = uniqueBy(
+    each(field(detail, "reviewRequests"))
+      .map((request) => alt(request?.requestedReviewer, request?.reviewer, request))
+      .filter((team) => team && typeof team === "object" && !Array.isArray(team))
+      .filter((team) => team.__typename === "Team" || (alt(team.login, "") === "" && alt(team.slug, "") !== ""))
+      .map((team) => ({ slug: alt(team.slug, alt(team.name, "")), name: alt(team.name, alt(team.slug, "")) }))
+      .filter((team) => team.slug !== ""),
+    (team) => team.slug,
+  );
   const requestedReviewerLogins = unique(requestedReviewers.map((person) => alt(person.login, "")).filter((login) => login !== ""));
   const commits = normalizeCommits(detail);
   const assignees = each(field(detail, "assignees"))
@@ -1124,6 +1134,8 @@ const computePrRow = (input) => {
     inReview: String(inReviewRequired),
     approvers,
     requestedReviewers,
+    // Teams asked for a review (only on rows fetched since this was kept).
+    ...(requestedTeams.length ? { requestedTeams } : {}),
     assignees,
     openConversationCount,
     viewedFilesCount,

@@ -59,6 +59,7 @@ describe("data schema", () => {
         ],
         // More than the details hold (GitHub returns 250 at most).
         commitTotalCount: 260,
+        reviewRequests: [{ login: "bob" }, { __typename: "Team", name: "Core", slug: "core" }],
       },
       viewedFilesStats: { changedFiles: 3, viewedFiles: 1 },
     });
@@ -81,6 +82,7 @@ describe("data schema", () => {
 
     expect(row.commitsAfterReview).toEqual(["a2"]);
     expect(row.commitTotalCount).toBe(260);
+    expect(row.requestedTeams).toEqual([{ slug: "core", name: "Core" }]);
     expect(validate(payload) ? [] : validate.errors).toEqual([]);
   });
 });

@@ -3,6 +3,7 @@ import type { GetPreferredActorKey } from "./pr-actor-identity.helpers.ts";
 import { prCreatedAt } from "./pr-section-sort.helpers.ts";
 import { parseSortableTime } from "./pr-sortable-time.helpers.ts";
 import { isBotActor } from "./bot-actors.helpers.ts";
+import { waitMs, type StatsWaitOptions } from "./stats-waits.helpers.ts";
 
 // The Authors view's stats for one author, from their stored PRs: how long
 // their PRs wait for a first review and take to merge, how big they are,
@@ -38,10 +39,17 @@ export interface PrReviewMeasures {
   // figures, which are about people's PRs.
   botAuthor: boolean;
   createdAt: number;
-  // From ready for review to the first review by a person other than its
-  // author (0 when reviewed while still a draft).
+  // From ready for review to the first response - a review or comment -
+  // by a person other than its author (0 when they responded while it was
+  // still a draft).
   firstReviewMs: number | null;
+  // From ready for review to merged.
   mergeMs: number | null;
+  // Open for review now (not a draft, merged or closed) with no response
+  // yet: how long it has waited so far; else null.
+  waitingMs: number | null;
+  // Each other person's first review or comment (ms), by preferred key.
+  firstResponseBy: Record<string, number>;
   lines: number | null;
   // Whether people other than its author reviewed it, and asked for changes.
   reviewed: boolean;
@@ -86,6 +94,9 @@ export interface AuthorStats {
   // Each median with the number of PRs it's worked out from; null with none.
   firstReviewMs: number | null;
   firstReviewPrs: number;
+  // Their open PRs with no response yet (left out of the median), and the
+  // longest any has waited so far; with the PRs, longest first.
+  stillWaiting: { prs: number; longestMs: number | null; sources: AuthorStatSource[] };
   mergeMs: number | null;
   mergedPrs: number;
   // Lines added and deleted.
@@ -133,7 +144,7 @@ export interface ReviewsGiven {
   prs: number;
   approvedPrs: number;
   changesRequestedPrs: number;
-  // From a PR being ready for review to their first review of it.
+  // From a PR being ready for review to their first review of or comment on it.
   firstResponseMs: number | null;
   firstResponsePrs: number;
   firstResponseP90: number | null;
@@ -229,7 +240,24 @@ const toLines = (value: unknown): number | null => {
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
 };
 
-export const measurePrReview = (entry: PrEntry, getPreferredActorKey: GetPreferredActorKey): PrReviewMeasures => {
+// Open for review: not a draft, merged or closed.
+const isOpenForReview = (entry: PrEntry): boolean => {
+  const section = String(entry?.section || "").toLowerCase();
+  const data = entry?.data || {};
+  if (section) return section === "open";
+  return !data.mergedAt && !data.closedAt && (data as { isDraft?: unknown }).isDraft !== true;
+};
+
+export interface MeasureOptions extends StatsWaitOptions {
+  // Now, for how long an open PR has waited (ms).
+  now?: number;
+}
+
+export const measurePrReview = (
+  entry: PrEntry,
+  getPreferredActorKey: GetPreferredActorKey,
+  { skipWeekends = false, now = Date.now() }: MeasureOptions = {},
+): PrReviewMeasures => {
   const data = entry?.data || {};
   const authorKey = String(getPreferredActorKey(data.authorLogin, data.author) || "");
   const createdAt = parseSortableTime(prCreatedAt(entry));
@@ -245,7 +273,6 @@ export const measurePrReview = (entry: PrEntry, getPreferredActorKey: GetPreferr
     const key = getPreferredActorKey(review?.authorLogin, review?.authorName);
     return Boolean(key) && key !== authorKey && !isBotReviewer(review?.authorLogin, review?.authorName);
   });
-  const firstReviewAt = Math.min(...reviews.map((review) => parseSortableTime(review?.submittedAt)).filter(Number.isFinite));
   const mergedAt = parseSortableTime(data.mergedAt);
   const additions = toLines(data.additions);
   const isOther = (login: unknown, name: unknown = "") => {
@@ -276,15 +303,32 @@ export const measurePrReview = (entry: PrEntry, getPreferredActorKey: GetPreferr
   });
   const deletions = toLines(data.deletions);
 
+  // A first response is anyone else's first review or comment (top-level
+  // or in a review thread), as Review stats' time to respond counts it.
+  const firstResponseBy: Record<string, number> = {};
+  const responded = (key: string, at: number) => {
+    if (!key || !Number.isFinite(at)) return;
+    const earlier = firstResponseBy[key];
+    if (earlier === undefined || at < earlier) firstResponseBy[key] = at;
+  };
+  reviews.forEach((review) => responded(String(getPreferredActorKey(review?.authorLogin, review?.authorName) || ""), parseSortableTime(review?.submittedAt)));
+  (Array.isArray(data.commentEvents) ? data.commentEvents : []).forEach((event) => {
+    if ((event?.channel !== "thread" && event?.channel !== "top-level") || !isOther(event?.actor)) return;
+    responded(String(getPreferredActorKey(event?.actor) || ""), parseSortableTime(event?.occurredAt));
+  });
+  const firstResponseAt = Math.min(...Object.values(firstResponseBy));
+  const wait = (from: number, to: number) => waitMs(from, to, { skipWeekends });
+
   return {
     authorKey,
     botAuthor: isBotActor(data.authorLogin, data.author),
     createdAt,
-    // Someone who reviewed it while it was still a draft: no wait once it
+    // Someone who responded while it was still a draft: no wait once it
     // was ready.
-    firstReviewMs:
-      hasCreatedAt && Number.isFinite(firstReviewAt) && firstReviewAt >= createdAt ? Math.max(0, firstReviewAt - readyAt) : null,
-    mergeMs: hasCreatedAt && Number.isFinite(mergedAt) && mergedAt >= createdAt ? mergedAt - createdAt : null,
+    firstReviewMs: hasCreatedAt && Number.isFinite(firstResponseAt) && firstResponseAt >= createdAt ? wait(readyAt, firstResponseAt) : null,
+    mergeMs: hasCreatedAt && Number.isFinite(mergedAt) && mergedAt >= createdAt ? wait(readyAt, mergedAt) : null,
+    waitingMs: hasCreatedAt && !Number.isFinite(firstResponseAt) && isOpenForReview(entry) ? wait(readyAt, now) : null,
+    firstResponseBy,
     lines: additions !== null || deletions !== null ? (additions ?? 0) + (deletions ?? 0) : null,
     reviewed: reviews.length > 0,
     changesRequested: reviews.some((review) => String(review?.state || "").toUpperCase() === "CHANGES_REQUESTED"),
@@ -333,12 +377,18 @@ export const buildAuthorStats = (
   entries: Iterable<PrEntry>,
   authorKey: string,
   getPreferredActorKey: GetPreferredActorKey,
-  { since = Number.NEGATIVE_INFINITY, until = Number.POSITIVE_INFINITY }: { since?: number; until?: number } = {},
+  {
+    since = Number.NEGATIVE_INFINITY,
+    until = Number.POSITIVE_INFINITY,
+    skipWeekends = false,
+    now = Date.now(),
+  }: { since?: number; until?: number } & MeasureOptions = {},
 ): AuthorStats => {
+  const wait = (from: number, to: number) => waitMs(from, to, { skipWeekends });
   // Every PR in the range (opened from `since` to `until`), measured once.
   const inRange: Array<{ entry: PrEntry; measures: PrReviewMeasures }> = [];
   for (const entry of entries) {
-    const measures = measurePrReview(entry, getPreferredActorKey);
+    const measures = measurePrReview(entry, getPreferredActorKey, { skipWeekends, now });
     if (!isOpenedInRange(measures.createdAt, since, until)) continue;
     inRange.push({ entry, measures });
   }
@@ -368,13 +418,13 @@ export const buildAuthorStats = (
   const sum = (measured: PrReviewMeasures[], pick: (m: PrReviewMeasures) => number) => measured.reduce((total, m) => total + pick(m), 0);
   const teamThreads = sum(all, (m) => m.threads);
 
-  // Their reviews of other people's PRs.
-  const givenOn = inRange.filter(({ measures }) => measures.authorKey !== authorKey && measures.byReviewer[authorKey]);
+  // Their reviews of, and comments on, other people's PRs.
+  const givenOn = inRange.filter(({ measures }) => measures.authorKey !== authorKey && measures.firstResponseBy[authorKey] !== undefined);
   const givenSources = givenOn
     .flatMap(({ entry, measures }) => {
-      const firstAt = measures.byReviewer[authorKey]?.firstAt ?? Number.NaN;
+      const firstAt = measures.firstResponseBy[authorKey] ?? Number.NaN;
       if (!Number.isFinite(firstAt) || !Number.isFinite(measures.createdAt) || firstAt < measures.createdAt) return [];
-      return [{ entry, value: Math.max(0, firstAt - measures.readyAt) }];
+      return [{ entry, value: wait(measures.readyAt, firstAt) }];
     })
     .sort((a, b) => b.value - a.value);
   const responseTimes = givenSources.map((source) => source.value);
@@ -410,6 +460,10 @@ export const buildAuthorStats = (
     prs: mine.length,
     firstReviewMs: median(firstReviewTimes),
     firstReviewPrs: firstReviewTimes.length,
+    stillWaiting: (() => {
+      const waiting = sourcesOf((m) => m.waitingMs);
+      return { prs: waiting.length, longestMs: waiting[0]?.value ?? null, sources: waiting };
+    })(),
     mergeMs: median(mergeTimes),
     mergedPrs: mergeTimes.length,
     size: median(sizes),
@@ -452,10 +506,9 @@ export const buildAuthorStats = (
       // Over every PR, bots' included, as their own reviews count them.
       teamFirstResponseMs: median(
         inRange.map(({ measures }) => measures).flatMap((m) =>
-          Object.values(m.byReviewer)
-            .map((reviewer) => reviewer.firstAt)
+          Object.values(m.firstResponseBy)
             .filter((firstAt) => Number.isFinite(m.createdAt) && firstAt >= m.createdAt)
-            .map((firstAt) => Math.max(0, firstAt - m.readyAt)),
+            .map((firstAt) => wait(m.readyAt, firstAt)),
         ),
       ),
       topAuthors: topCounts(prsByAuthor),

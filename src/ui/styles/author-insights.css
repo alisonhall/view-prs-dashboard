@@ -283,6 +283,13 @@
   margin-top: 2px;
 }
 
+/* The team's figure and the slowest 1 in 10 each on a line of their own
+   (their tooltip's focus target is an inline span). */
+.author-stats .stat-card > .ui-tooltip-target:has(> .author-stats-team, > .author-stats-slowest) {
+  display: block;
+  width: fit-content;
+}
+
 .author-stats-sources {
   margin-top: 6px;
   font-size: var(--font-size-sm);

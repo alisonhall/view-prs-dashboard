@@ -17,6 +17,11 @@ export interface ReviewStatsViewState extends StatsViewState {
   // (useStatsSkip): under this many lines changed, or with these labels.
   skipUnderLines?: number;
   skipLabels?: string[];
+  // Waits (first response, time to merge, time to respond) with weekends
+  // left out (useStatsSkip).
+  skipWeekends?: boolean;
+  // Other logins treated as bots in both views (useStatsSkip).
+  extraBots?: string[];
 }
 
 export interface PrDataState {

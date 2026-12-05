@@ -50,6 +50,13 @@ const { getUserInitials } = createPrUserInitialsHelpers();
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const formatLines = (lines: number) => `${Math.round(lines).toLocaleString()} lines`;
 const formatShare = (part: number) => `${Math.round(part * 100)}%`;
+// "median, over 13 PRs; 2 still waiting, longest 5 days".
+const describeFirstResponse = (prs: number, waiting: { prs: number; longestMs: number | null }) => {
+  const median = prs ? `median, over ${plural(prs, 'PR')}` : 'No responses yet';
+  if (!waiting.prs) return median;
+  return `${median}; ${waiting.prs} still waiting${waiting.longestMs === null ? '' : `, longest ${formatWait(waiting.longestMs)}`}`;
+};
+
 // "2", "1.5": medians of counts.
 const formatCount = (value: number) => String(Math.round(value * 10) / 10);
 
@@ -58,8 +65,8 @@ export { STATS_RANGE_STORAGE_KEY as AUTHOR_STATS_RANGE_STORAGE_KEY } from '../st
 
 export const AUTHOR_STATS_EXPLANATIONS = {
   firstReview:
-    'The median time from a PR being opened to its first review by someone else (a comment, approval or change request; bots such as Copilot left out), over their PRs that have one. A PR opened as a draft waits from when it was marked ready for review.',
-  merge: 'The median time from a PR being opened to it being merged, over their merged PRs.',
+    "The median time from a PR being ready for review (opened, or marked ready if it was a draft) to the first response from someone else - a review, or a comment top-level or in a review thread; bots left out - over their PRs that have one. Their open PRs with no response yet are counted beside it, as still waiting. With 'Leave weekends out of waits', Saturdays and Sundays don't count.",
+  merge: "The median time from a PR being ready for review to it being merged, over their merged PRs. With 'Leave weekends out of waits', Saturdays and Sundays don't count.",
   size: 'The median lines added plus lines deleted, over their PRs whose size is known.',
   changesRequested: 'How many of their reviewed PRs had at least one "changes requested" review from a person.',
   reviewRounds:
@@ -69,14 +76,14 @@ export const AUTHOR_STATS_EXPLANATIONS = {
   threadsResolved: 'Of the review threads other people started on their PRs, how many are resolved now.',
   reviewers: 'Who reviewed the most of their PRs (any review counts, once per PR; bots left out).',
   team: 'The same, worked out over every author\'s PRs in the range.',
-  teamFirstResponse: "The same over every reviewer's first review of every PR in the range.",
+  teamFirstResponse: "The same over every reviewer's first review or comment on every PR in the range.",
   slowest: '1 in 10 of these PRs took longer than this (shown with 5 or more PRs), so a few stuck PRs don\'t hide behind a good median.',
-  given: 'Other people\'s PRs they reviewed (any review counts, once per PR), opened in the range.',
+  given: "Other people's PRs they reviewed or commented on (once per PR), opened in the range.",
   firstResponse:
-    'The median time from a PR being ready for review to their first review of it, over the other people\'s PRs they reviewed. Not from when they were asked, which isn\'t stored.',
+    "The median time from a PR being ready for review to their first review of it or comment on it, over the other people's PRs they responded to. From when they were asked: Response time and queue, in Review stats. With 'Leave weekends out of waits', Saturdays and Sundays don't count.",
   reviewsMostFor: 'Whose PRs they reviewed the most (once per PR).',
-  months: 'Their PRs by the month they were opened: how many, and the median wait for a first review and to merge.',
-  bySize: 'Their PRs by lines added plus deleted: the median wait for a first review and to merge for each size.',
+  months: 'Their PRs by the month they were opened: how many, and the median wait for a first response and to merge.',
+  bySize: 'Their PRs by lines added plus deleted: the median wait for a first response and to merge for each size.',
 };
 
 interface StatCardProps {
@@ -210,7 +217,7 @@ function BarsTable({
           <tr>
             <th scope="col">{firstColumn}</th>
             <th scope="col">PRs</th>
-            <th scope="col">First review</th>
+            <th scope="col">First response</th>
             <th scope="col">Time to merge</th>
           </tr>
         </thead>
@@ -245,7 +252,7 @@ export function AuthorStatsSection() {
   const { setActiveDataTab } = useTabState();
   const { getPreferredActorKey } = useActorIdentity();
   const range = useStatsRange();
-  const { keep } = useStatsSkip();
+  const { keep, skipWeekends } = useStatsSkip();
   const rows = useMemo(() => keep(Object.values(payload?.byPrNumber || {})), [payload, keep]);
   // Any of their PRs, or a review of someone else's, stored at all.
   const hasAnything = useMemo(
@@ -260,8 +267,8 @@ export function AuthorStatsSection() {
     [rows, selectedAuthorLogin, getPreferredActorKey],
   );
   const stats = useMemo(
-    () => buildAuthorStats(rows, selectedAuthorLogin, getPreferredActorKey, { since: range.since, until: range.until }),
-    [rows, selectedAuthorLogin, getPreferredActorKey, range.since, range.until],
+    () => buildAuthorStats(rows, selectedAuthorLogin, getPreferredActorKey, { since: range.since, until: range.until, skipWeekends }),
+    [rows, selectedAuthorLogin, getPreferredActorKey, range.since, range.until, skipWeekends],
   );
 
   if (!selectedAuthorLogin || !hasAnything) {
@@ -289,10 +296,10 @@ export function AuthorStatsSection() {
       {stats.prs > 0 && (
         <div className="stats-grid author-stats-grid">
           <StatCard
-            label="First review"
+            label="First response"
             explanation={AUTHOR_STATS_EXPLANATIONS.firstReview}
             value={stats.firstReviewMs === null ? '-' : formatWait(stats.firstReviewMs)}
-            detail={stats.firstReviewPrs ? `median, over ${plural(stats.firstReviewPrs, 'PR')}` : 'No reviewed PRs yet'}
+            detail={describeFirstResponse(stats.firstReviewPrs, stats.stillWaiting)}
             team={team.firstReviewMs === null ? undefined : formatWait(team.firstReviewMs)}
             slowest={p90.firstReviewMs === null ? undefined : formatWait(p90.firstReviewMs)}
             sources={stats.sources.firstReview}
@@ -382,9 +389,9 @@ export function AuthorStatsSection() {
         <>
           <h4 className="author-stats-subheading">Their reviews of others</h4>
           <div className="stats-grid author-stats-grid">
-            <div className="stat-card" role="group" aria-label="PRs reviewed">
+            <div className="stat-card" role="group" aria-label="PRs responded to">
               <Tooltip content={AUTHOR_STATS_EXPLANATIONS.given} focusTarget>
-                <span className="stats-explained stat-card-label">PRs reviewed</span>
+                <span className="stats-explained stat-card-label">PRs responded to</span>
               </Tooltip>
               <span className="stat-card-value">{given.prs}</span>
               <span className="stat-card-detail">
@@ -392,7 +399,7 @@ export function AuthorStatsSection() {
               </span>
             </div>
             <StatCard
-              label="First response"
+              label="Their response time"
               explanation={AUTHOR_STATS_EXPLANATIONS.firstResponse}
               value={given.firstResponseMs === null ? '-' : formatWait(given.firstResponseMs)}
               detail={given.firstResponsePrs ? `median, over ${plural(given.firstResponsePrs, 'PR')}` : 'No times known'}

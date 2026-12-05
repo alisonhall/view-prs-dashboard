@@ -222,6 +222,8 @@ export interface PrData {
   approvers?: PrApprover[];
   assignees?: PrActor[];
   requestedReviewers?: PrActor[];
+  // Teams asked for a review (rows fetched since it was kept).
+  requestedTeams?: Array<{ slug?: string; name?: string }>;
   comments?: PrComment[];
   reviews?: PrReview[];
   commits?: PrCommit[];

@@ -223,11 +223,11 @@ Improvements noted once PRs could come from several repos and sources (subscript
     - [x] ~~4. Dates in UTC~~ - done (2026-12-05): the dates run from midnight to midnight in your time zone, "today" is your date, and the over-time charts bucket by your day.
     - [x] ~~5. Labels~~ - done (2026-12-05): the over-time charts are per reviewer, say what they count, and say bots are left out; the cards' `Show sources (N)` lists are `Show the N PRs`, a line per PR with who made up its count.
   - Batch 2, more accurate stats:
-    - [ ] 6. One rule for a first review (Authors counts only reviews; Response time also comments), and time to merge from ready for review (as first review is), not opened.
-    - [ ] 7. PRs still waiting for a first review: "plus N still waiting, oldest X days" beside the median, which leaves them out.
-    - [ ] 8. An option to count waits in working hours (no nights or weekends).
-    - [ ] 9. Stale review requests flagged in Response time and queue (asks waiting more than about 30 days), and requests to a team shown.
-    - [ ] Also: a field in Settings for other bots (logins the built-in list misses).
+    - [x] ~~6. One rule for a first review, and time to merge from ready for review~~ - done (2026-12-05): the Authors view's `First response` (was First review) counts anyone else's first review or comment, as Review stats' time to respond does; `PRs responded to` and `Their response time` the same for their reviews of others; time to merge runs from ready for review.
+    - [x] ~~7. PRs still waiting for a first response~~ - done (2026-12-05): `First response` adds "2 still waiting, longest 5 days" for their open PRs with no response yet.
+    - [x] ~~8. Waits without weekends~~ - done (2026-12-05): `Leave weekends out of waits`, beside Leave out in both views, counts every wait on weekdays only (your time zone). Nights stay in: when someone's working day starts depends on where they are.
+    - [x] ~~9. Stale review requests and team requests~~ - done (2026-12-05): Response time and queue counts requests waiting over 30 days apart (`Over 30 days`), and the longest wait leaves them out; a team asked for a review gets a row with its queue (the script now keeps `requestedTeams`, from each row's next refresh).
+    - [x] ~~Also: a field for other bots~~ - done (2026-12-05): `Other bots (logins)`, beside Leave out in both views (kept in this browser, as those are), rather than in Settings.
   - Batch 3, easier to read:
     - [ ] 10. Calmer over-time line charts (weekly points, running totals, or a small chart per person).
     - [ ] 11. The current month marked as unfinished in Compare's By month and the Authors view's Over time.

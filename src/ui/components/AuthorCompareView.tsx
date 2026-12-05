@@ -98,8 +98,8 @@ export const AUTHOR_COMPARE_METRICS: CompareMetric[] = [
   },
   {
     key: 'firstReview',
-    label: 'First review',
-    explanation: 'The median time from a PR being ready for review to its first review by someone else.',
+    label: 'First response',
+    explanation: 'The median time from a PR being ready for review to the first review or comment by someone else.',
     value: (row) => row.stats.firstReviewMs,
     format: formatWait,
     team: (team) => team.firstReviewMs,
@@ -107,7 +107,7 @@ export const AUTHOR_COMPARE_METRICS: CompareMetric[] = [
   {
     key: 'merge',
     label: 'Time to merge',
-    explanation: 'The median time from a PR being opened to it being merged.',
+    explanation: 'The median time from a PR being ready for review to it being merged.',
     value: (row) => row.stats.mergeMs,
     format: formatWait,
     team: (team) => team.mergeMs,
@@ -146,15 +146,15 @@ export const AUTHOR_COMPARE_METRICS: CompareMetric[] = [
   },
   {
     key: 'reviewed',
-    label: 'PRs reviewed',
-    explanation: "Other people's PRs they reviewed, opened in the range.",
+    label: 'PRs responded to',
+    explanation: "Other people's PRs they reviewed or commented on, opened in the range.",
     value: (row) => row.stats.given.prs,
     format: String,
   },
   {
     key: 'firstResponse',
-    label: 'First response',
-    explanation: "The median time from someone else's PR being ready for review to their first review of it.",
+    label: 'Their response time',
+    explanation: "The median time from someone else's PR being ready for review to their first review of it or comment on it.",
     value: (row) => row.stats.given.firstResponseMs,
     format: formatWait,
   },
@@ -185,7 +185,7 @@ export function AuthorCompareView() {
   const [picked, setPicked] = useState<string[] | null>(readStoredPick);
   const [sort, setSort] = useState<{ key: string; descending: boolean }>({ key: 'merged', descending: true });
   const [trend, setTrend] = useState<TrendKind>('merged');
-  const { keep } = useStatsSkip();
+  const { keep, skipWeekends } = useStatsSkip();
   const rows = useMemo(() => keep(Object.values(payload?.byPrNumber || {})), [payload, keep]);
   const { since, until } = range;
   const actorsMap = payload?.actorsMap || {};
@@ -194,8 +194,8 @@ export function AuthorCompareView() {
   const defaultPick = useMemo(() => topAuthorsByPrs(rows, getPreferredActorKey, { since, until }), [rows, getPreferredActorKey, since, until]);
   const keys = picked ?? defaultPick;
   const comparison = useMemo(
-    () => buildAuthorComparison(rows, keys, getPreferredActorKey, { since, until }),
-    [rows, keys, getPreferredActorKey, since, until],
+    () => buildAuthorComparison(rows, keys, getPreferredActorKey, { since, until, skipWeekends }),
+    [rows, keys, getPreferredActorKey, since, until, skipWeekends],
   );
 
   const pick = (next: string[]) => {

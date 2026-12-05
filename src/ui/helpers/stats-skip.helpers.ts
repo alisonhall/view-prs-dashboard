@@ -8,6 +8,10 @@ import type { PrEntry } from "../types/pr-data.ts";
 export interface StatsSkip {
   skipUnderLines?: number;
   skipLabels?: string[];
+  // Not a PR left out: waits counted without weekends. Kept with the rest.
+  skipWeekends?: boolean;
+  // Nor this: other logins to treat as bots (bot-actors.helpers.ts).
+  extraBots?: string[];
 }
 
 const linesOf = (value: unknown): number | null => {

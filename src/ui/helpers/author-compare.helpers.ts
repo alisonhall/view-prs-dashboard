@@ -83,7 +83,11 @@ export const buildAuthorComparison = (
   entries: Iterable<PrEntry>,
   authorKeys: readonly string[],
   getPreferredActorKey: GetPreferredActorKey,
-  { since = Number.NEGATIVE_INFINITY, until = Number.POSITIVE_INFINITY }: { since?: number; until?: number } = {},
+  {
+    since = Number.NEGATIVE_INFINITY,
+    until = Number.POSITIVE_INFINITY,
+    skipWeekends = false,
+  }: { since?: number; until?: number; skipWeekends?: boolean } = {},
 ): AuthorComparison => {
   const list = [...entries];
   const keys = [...new Set(authorKeys.filter(Boolean))];
@@ -109,7 +113,7 @@ export const buildAuthorComparison = (
     const mine = theirs.filter((pr) => pr.authorKey === key);
     return {
       key,
-      stats: buildAuthorStats(list, key, getPreferredActorKey, { since, until }),
+      stats: buildAuthorStats(list, key, getPreferredActorKey, { since, until, skipWeekends }),
       merged: mine.filter((pr) => Number.isFinite(pr.mergedAt)).length,
       linesAdded: mine.reduce((sum, pr) => sum + toLines(pr.entry.data?.additions), 0),
       linesDeleted: mine.reduce((sum, pr) => sum + toLines(pr.entry.data?.deletions), 0),

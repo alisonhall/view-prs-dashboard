@@ -3,6 +3,9 @@
  * PRs under a number of lines changed, and PRs with chosen labels (dependency
  * bumps, say), so trivial PRs don't skew the stats (useStatsSkip). Shared
  * by both views, kept in this browser. Says how many PRs it leaves out.
+ * Also "Leave weekends out of waits": first response, time to merge and
+ * time to respond counted on weekdays only (stats-waits.helpers.ts); and
+ * "Other bots": logins left out as bots, beside the built-in ones.
  *
  * @module components/StatsSkipControls
  */
@@ -13,6 +16,7 @@ import { useStatsSkip } from '../state/useStatsSkip';
 import { isLeftOutOfStats, statsLabelOptions } from '../helpers/stats-skip.helpers.ts';
 import { NON_CREDENTIAL_INPUT_PROPS } from '../helpers/form-parsing.helpers.ts';
 import { MultiSelectDropdown } from './ui/MultiSelectDropdown';
+import { parseBotLogins } from '../helpers/bot-actors.helpers.ts';
 
 export function StatsSkipControls({ idPrefix }: { idPrefix: string }) {
   const { payload } = usePrData();
@@ -21,6 +25,10 @@ export function StatsSkipControls({ idPrefix }: { idPrefix: string }) {
   const labels = useMemo(() => statsLabelOptions(entries), [entries]);
   const [lines, setLines] = useState(String(skip.skipUnderLines || ''));
   useEffect(() => setLines(String(skip.skipUnderLines || '')), [skip.skipUnderLines]);
+  const botsText = skip.extraBots.join(', ');
+  const [bots, setBots] = useState(botsText);
+  useEffect(() => setBots(botsText), [botsText]);
+  const commitBots = () => skip.set({ extraBots: parseBotLogins(bots) });
   const leftOut = useMemo(
     () => (skip.active ? entries.filter((entry) => isLeftOutOfStats(entry, skip)).length : 0),
     [entries, skip],
@@ -65,6 +73,25 @@ export function StatsSkipControls({ idPrefix }: { idPrefix: string }) {
           summary={skip.skipLabels.length ? skip.skipLabels.join(', ') : 'None'}
         />
       </div>
+      <label className="ui-field stats-skip-bots">
+        Other bots (logins)
+        <input
+          type="text"
+          placeholder="e.g. ci-runner, deploy-app"
+          title="Bots such as github-actions, codecov and anything ending in [bot] are left out already. Name any others here, separated by commas or spaces."
+          {...NON_CREDENTIAL_INPUT_PROPS}
+          value={bots}
+          onChange={(event) => setBots(event.target.value)}
+          onBlur={commitBots}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') commitBots();
+          }}
+        />
+      </label>
+      <label className="stats-skip-weekends">
+        <input type="checkbox" checked={skip.skipWeekends} onChange={(event) => skip.set({ skipWeekends: event.target.checked })} />
+        Leave weekends out of waits
+      </label>
       {skip.active && (
         <span className="stats-skip-count" role="status">
           {leftOut === 1 ? '1 PR left out' : `${leftOut} PRs left out`}

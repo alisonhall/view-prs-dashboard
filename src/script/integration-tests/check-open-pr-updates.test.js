@@ -236,6 +236,25 @@ describe("check-open-pr-updates shell helper behavior", () => {
     expect(computePrRow({ pr: { number: 1 }, viewedFilesStats: stats, reviewRequestEvents: [] }).row.reviewRequestTimes).toEqual([]);
   });
 
+  test("teams asked for a review go on the row apart from people; nothing when none", () => {
+    const stats = { viewedFiles: 0, changedFiles: 0 };
+    const detail = {
+      reviewRequests: [
+        { __typename: "User", login: "dave", name: "Dave" },
+        { __typename: "Team", name: "Core", slug: "core" },
+        { name: "Web", slug: "web" },
+        { __typename: "Team", name: "Core", slug: "core" },
+      ],
+    };
+    const { row } = computePrRow({ pr: { number: 1 }, detail, viewedFilesStats: stats });
+    expect(row.requestedReviewers).toEqual([{ login: "dave", name: "Dave" }]);
+    expect(row.requestedTeams).toEqual([
+      { slug: "core", name: "Core" },
+      { slug: "web", name: "Web" },
+    ]);
+    expect(computePrRow({ pr: { number: 1 }, detail: { reviewRequests: [{ login: "dave" }] }, viewedFilesStats: stats }).row).not.toHaveProperty("requestedTeams");
+  });
+
   test("a row's source fingerprint is a versioned SHA-256 digest", () => {
     const { row } = computePrRow({ pr: { number: 1 }, viewedFilesStats: { changedFiles: 0, viewedFiles: 0 } });
     expect(row.sourceFingerprint).toMatch(/^fp:v2:sha256:[a-f0-9]{64}$/);

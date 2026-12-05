@@ -1,4 +1,4 @@
-import { buildReviewResponse } from './review-response.helpers';
+import { buildReviewResponse, STALE_REVIEW_REQUEST_DAYS } from './review-response.helpers';
 import type { PrEntry } from '../types/pr-data.ts';
 
 const key = (login: unknown) => String(login || '').trim().toLowerCase();
@@ -65,5 +65,43 @@ describe('buildReviewResponse', () => {
     const { reviewers, hasRequestTimes } = buildReviewResponse([pr(4, 'open', { requestedReviewers: [{ login: 'bo' }] })], deps);
     expect(hasRequestTimes).toBe(false);
     expect(reviewers).toEqual([expect.objectContaining({ key: 'bo', asked: 0, queue: [expect.objectContaining({ since: '2026-07-01T00:00:00Z' })] })]);
+  });
+
+  test('requests waiting over 30 days are stale: counted apart, and left out of the longest wait', () => {
+    const now = Date.parse('2026-12-05T12:00:00Z');
+    const day = 24 * HOUR;
+    const { reviewers } = buildReviewResponse(
+      [
+        pr(5, 'open', { requestedReviewers: [{ login: 'bo' }], readyForReviewAt: new Date(now - 3 * day).toISOString() }),
+        pr(6, 'open', { requestedReviewers: [{ login: 'bo' }], readyForReviewAt: new Date(now - (STALE_REVIEW_REQUEST_DAYS + 5) * day).toISOString() }),
+      ],
+      { ...deps, now },
+    );
+    const bo = reviewers[0];
+    expect(bo).toMatchObject({ key: 'bo', staleCount: 1, longestFreshMs: 3 * day });
+    expect(bo?.queue.map((item) => [item.entry.prNumber, item.stale])).toEqual([
+      ['6', true],
+      ['5', false],
+    ]);
+  });
+
+  test('teams asked for a review get a queue row; not while reviewers are picked', () => {
+    const now = Date.parse('2026-07-10T00:00:00Z');
+    const teamRows = [pr(7, 'open', { requestedTeams: [{ slug: 'core', name: 'Core' }], readyForReviewAt: '2026-07-09T00:00:00Z' })];
+    const { teams } = buildReviewResponse(teamRows, { ...deps, now });
+    expect(teams).toEqual([expect.objectContaining({ key: 'team:core', team: { name: 'Core' }, staleCount: 0, longestFreshMs: 24 * HOUR })]);
+    expect(buildReviewResponse(teamRows, { ...deps, now, includeTeams: false }).teams).toEqual([]);
+  });
+
+  test('with weekends left out, a request on Friday answered on Monday took the weekdays only', () => {
+    // Fri Jul 3 2026 17:00 to Mon Jul 6 09:00, local time.
+    const asked = new Date(2026, 6, 3, 17).toISOString();
+    const answered = new Date(2026, 6, 6, 9).toISOString();
+    const row = pr(8, 'merged', {
+      reviewRequestTimes: [{ login: 'bo', requestedAt: asked }],
+      reviews: [{ authorLogin: 'bo', submittedAt: answered, state: 'APPROVED' }],
+    });
+    expect(buildReviewResponse([row], deps).reviewers[0]?.responseMs).toEqual([64 * HOUR]);
+    expect(buildReviewResponse([row], { ...deps, skipWeekends: true }).reviewers[0]?.responseMs).toEqual([16 * HOUR]);
   });
 });
