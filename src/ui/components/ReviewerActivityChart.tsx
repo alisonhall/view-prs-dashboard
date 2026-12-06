@@ -20,6 +20,7 @@
 
 import React, { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useReviewStats } from '../state/ReviewStatsContext';
+import { Chip, ChipGroup } from './ui/Chip';
 import type {
   BucketedPoint,
   BucketedSeries,
@@ -81,7 +82,21 @@ interface Coord {
   x: number;
   y: number;
   point: BucketedPoint;
+  // What the line shows at this point: the period's count, or the
+  // running total up to and including it.
+  shown: number;
 }
+
+// The line chart shows each reviewer's running total (calm lines that
+// only climb, so who did most by when reads at a glance) or each
+// period's count (spiky, but shows the busy days).
+export type LineMode = 'total' | 'period';
+
+// Each point's running total, from the start of the dates.
+export const runningTotals = (values: readonly number[]): number[] => {
+  let sum = 0;
+  return values.map((value) => (sum += value));
+};
 
 export function ReviewerActivityChart({ chartData, titleOverride = '', subtitleOverride = '', countedText = '' }: ReviewerActivityChartProps) {
   const { bucketTimelineChartData } = useReviewStats();
@@ -89,6 +104,7 @@ export function ReviewerActivityChart({ chartData, titleOverride = '', subtitleO
   const hasData = seriesCount > 0;
 
   const [selectedSeriesKey, setSelectedSeriesKey] = useState('');
+  const [lineMode, setLineMode] = useState<LineMode>('total');
   const [tooltip, setTooltip] = useState({ visible: false, left: 0, top: 0, text: '' });
   const lineContainerRef = useRef<HTMLDivElement>(null);
   const [lineWidth, setLineWidth] = useState(0);
@@ -111,7 +127,12 @@ export function ReviewerActivityChart({ chartData, titleOverride = '', subtitleO
   const displayBuckets = displayTimeline.buckets;
   const displaySeries = displayTimeline.series;
   const maxValue = Math.max(1, ...displaySeries.flatMap((series) => series.points.map((point) => point.value)));
-
+  // Each series' values as the line shows them.
+  const lineValues = displaySeries.map((series) => {
+    const values = series.points.map((point) => point.value);
+    return lineMode === 'total' ? runningTotals(values) : values;
+  });
+  const lineMax = Math.max(1, ...lineValues.flat());
 
   // The heatmap's day columns share the card's width (at least 22px each,
   // scrolling sideways below that).
@@ -148,26 +169,36 @@ export function ReviewerActivityChart({ chartData, titleOverride = '', subtitleO
     return null;
   }
 
+  const maxMultiDayCount = Math.max(...displayBuckets.map((bucket) => bucket.dayCount), 1);
   const lineWidthEffective = lineWidth || targetGraphWidth;
   const plotWidth = lineWidthEffective - PAD_LEFT - PAD_RIGHT;
   const plotHeight = LINE_HEIGHT - PAD_TOP - PAD_BOTTOM;
-  const yTicks = niceYTicks(maxValue);
+  const yTicks = niceYTicks(lineMax);
   const yTop = yTicks[yTicks.length - 1] ?? 1;
 
-  const seriesCoords = displaySeries.map((series): Coord[] => {
+  const seriesCoords = displaySeries.map((series, seriesIndex): Coord[] => {
     const points = series.points;
-    return points.map((point, index) => ({
-      x: PAD_LEFT + (points.length <= 1 ? 0 : (index / (points.length - 1)) * plotWidth),
-      y: PAD_TOP + (1 - point.value / yTop) * plotHeight,
-      point,
-    }));
+    const values = lineValues[seriesIndex] ?? [];
+    return points.map((point, index) => {
+      const shown = values[index] ?? point.value;
+      return {
+        x: PAD_LEFT + (points.length <= 1 ? 0 : (index / (points.length - 1)) * plotWidth),
+        y: PAD_TOP + (1 - shown / yTop) * plotHeight,
+        point,
+        shown,
+      };
+    });
   });
+  const describePoint = (actor: string | undefined, coord: Coord) =>
+    lineMode === 'total'
+      ? `${actor} by ${coord.point.label}: ${coord.shown} in all (${coord.point.value} that ${maxMultiDayCount > 1 ? 'period' : 'day'})`
+      : `${actor} on ${coord.point.label}: ${coord.point.value} event${coord.point.value === 1 ? '' : 's'}`;
 
   const tooltipEnabledForSeries = (seriesKey: string) => !selectedSeriesKey || selectedSeriesKey === seriesKey;
 
   const showTooltip = (seriesKey: string, coord: Coord, actor: string | undefined) => {
     if (!tooltipEnabledForSeries(seriesKey)) return;
-    setTooltip({ visible: true, left: tooltip.left, top: tooltip.top, text: `${actor} | ${coord.point.label} | ${coord.point.value}` });
+    setTooltip({ visible: true, left: tooltip.left, top: tooltip.top, text: describePoint(actor, coord) });
   };
   const moveTooltip = (seriesKey: string, coord: Coord) => {
     if (!tooltipEnabledForSeries(seriesKey)) return;
@@ -182,7 +213,6 @@ export function ReviewerActivityChart({ chartData, titleOverride = '', subtitleO
     multiDayBuckets.length > 0
       ? `Note: Cells represent multiple days: ${Math.max(...multiDayBuckets.map((bucket) => bucket.dayCount))} days`
       : 'Note: Each cell represents a single day.';
-  const maxMultiDayCount = Math.max(...displayBuckets.map((bucket) => bucket.dayCount), 1);
   const firstDay = displayBuckets[0]?.startDate ?? '';
   const lastDay = displayBuckets[displayBuckets.length - 1]?.endDate ?? '';
   const spanText = firstDay && lastDay && firstDay !== lastDay ? ` From ${formatDay(firstDay)} to ${formatDay(lastDay)}.` : '';
@@ -308,9 +338,21 @@ export function ReviewerActivityChart({ chartData, titleOverride = '', subtitleO
         <div style={{ fontSize: '10px', color: 'var(--color-text-muted)', marginTop: '6px', fontStyle: 'italic' }}>{heatmapDisclaimer}</div>
       </div>
 
-      <p className="stats-graph-subtitle" style={{ marginTop: '12px' }}>
-        Line graph comparison (same non-self activity definition and date range)
-      </p>
+      <div className="stats-line-heading">
+        <p className="stats-graph-subtitle">
+          {lineMode === 'total'
+            ? 'Running total: each line climbs by what the reviewer did in each period, so the highest line did the most by then.'
+            : `Per ${maxMultiDayCount > 1 ? 'period' : 'day'}: what each reviewer did in it.`}
+        </p>
+        <ChipGroup label="The line chart shows">
+          <Chip pressed={lineMode === 'total'} onClick={() => setLineMode('total')}>
+            Running total
+          </Chip>
+          <Chip pressed={lineMode === 'period'} onClick={() => setLineMode('period')}>
+            {maxMultiDayCount > 1 ? 'Per period' : 'Per day'}
+          </Chip>
+        </ChipGroup>
+      </div>
       <p className="stats-graph-detail" style={{ margin: '4px 0 0' }}>
         {focusSummaryText}
       </p>
@@ -373,7 +415,7 @@ export function ReviewerActivityChart({ chartData, titleOverride = '', subtitleO
               whiteSpace: 'nowrap',
             }}
           >
-            Events
+            {lineMode === 'total' ? 'Events so far' : 'Events'}
           </div>
 
           {xTickIndexes.map((idx, tick) => {
@@ -460,7 +502,7 @@ export function ReviewerActivityChart({ chartData, titleOverride = '', subtitleO
                 {coords.map((coord, index) => (
                   <div
                     key={`dot-${index}`}
-                    title={`${series.actor} on ${coord.point.label}: ${coord.point.value} event${coord.point.value === 1 ? '' : 's'}`}
+                    title={describePoint(series.actor, coord)}
                     onMouseEnter={() => showTooltip(seriesKey, coord, series.actor)}
                     onMouseMove={() => moveTooltip(seriesKey, coord)}
                     onMouseLeave={hideTooltip}

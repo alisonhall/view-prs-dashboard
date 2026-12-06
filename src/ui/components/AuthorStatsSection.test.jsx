@@ -266,6 +266,16 @@ describe('AuthorStatsSection', () => {
     expect(sizes.slice(1)).toEqual(['Under 100 lines15h2.5 days', '100 to 499 lines0--', '500+ lines0--']);
   });
 
+  test("Over time marks this month as so far, since it isn't over", () => {
+    const now = new Date();
+    const thisMonthLabel = new Intl.DateTimeFormat(undefined, { month: 'short', year: 'numeric' }).format(new Date(now.getFullYear(), now.getMonth(), 1));
+    renderSection('octocat', {
+      'acme/web#70': { repo: 'acme/web', prNumber: '70', data: { authorLogin: 'octocat', createdAt: new Date(now.getFullYear(), now.getMonth(), 1, 9).toISOString() } },
+    }, {});
+    const months = within(card('Over time')).getAllByRole('row').map((row) => row.textContent);
+    expect(months[months.length - 1].startsWith(`${thisMonthLabel} (so far)`)).toBe(true);
+  });
+
   test('the slowest 1 in 10 shows under a median once there are 5 PRs', () => {
     const rows = {};
     [1, 2, 3, 4, 20].forEach((hours, index) => {
