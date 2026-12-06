@@ -6,14 +6,13 @@
  * @module components/StatsRangeChips
  */
 
-import { RECENT_STATS_DAYS } from '../helpers/stats-period.helpers.ts';
-import type { StatsRange } from '../state/useStatsRange';
+import { STATS_RANGE_PRESET_DAYS, type StatsRange } from '../state/useStatsRange';
 import { Chip, ChipGroup } from './ui/Chip';
 
 export function StatsRangeChips({
   range,
   label = 'Time range',
-  presets = [RECENT_STATS_DAYS],
+  presets = STATS_RANGE_PRESET_DAYS,
 }: {
   range: StatsRange;
   label?: string;

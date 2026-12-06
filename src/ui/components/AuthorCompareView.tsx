@@ -5,7 +5,7 @@
  * - `Authors` picks who (up to AUTHOR_COMPARE_MAX); it starts with the
  *   five with the most PRs in the range, and the pick is kept in this
  *   browser. Each picked author is a chip that removes them.
- * - The range is the stats' own (Last 90 days or All time), shared with
+ * - The range is the stats' own (Last 30 days, Last 90 days or All time), shared with
  *   one author's stats.
  * - A table, an author a row and a stat a column, each number with a bar
  *   as long as its share of the column's largest; the team's figures in
@@ -30,6 +30,8 @@ import {
 } from '../helpers/author-compare.helpers.ts';
 import { formatWait, type TeamMedians } from '../helpers/author-stats.helpers.ts';
 import { localMonthOf } from '../helpers/stats-period.helpers.ts';
+import { csvFileName, downloadCsv, toCsv, type CsvCell } from '../helpers/csv.helpers.ts';
+import { Button } from './ui/Button';
 import { createPrUserInitialsHelpers } from '../helpers/pr-user-initials.helpers.ts';
 import { useStatsRange } from '../state/useStatsRange';
 import { useStatsSkip } from '../state/useStatsSkip';
@@ -192,6 +194,35 @@ export const AUTHOR_COMPARE_METRICS: CompareMetric[] = [
 
 type TrendKind = 'merged' | 'lines';
 
+// A metric's number in the CSV, which a spreadsheet can sort and sum: a
+// wait in hours, a share in percent, a count as it is (rounded to 0.1).
+const HOURS_MS = 60 * 60 * 1000;
+const csvMetric = (item: CompareMetric) =>
+  item.format === formatWait
+    ? { header: `${item.label} (hours)`, value: (ms: number) => Math.round((ms / HOURS_MS) * 10) / 10 }
+    : item.format === formatShare
+      ? { header: `${item.label} (%)`, value: (share: number) => Math.round(share * 100) }
+      : { header: item.key === 'size' ? `${item.label} (lines)` : item.label, value: (count: number) => Math.round(count * 10) / 10 };
+
+// The comparison as CSV rows: the authors in the table's order, a row each
+// with their name and GitHub login (loginOf: an author's key is a
+// person's id), then the team's row.
+export const authorCompareCsvRows = (
+  rows: readonly AuthorCompareRow[],
+  nameOf: (key: string) => string,
+  team: TeamMedians | undefined,
+  perAuthor: TeamPerAuthor,
+  loginOf: (key: string) => string = (key) => key,
+): CsvCell[][] => {
+  const columns = AUTHOR_COMPARE_METRICS.map((item) => ({ item, ...csvMetric(item) }));
+  const cell = (number: number | null, value: (n: number) => number) => (number === null ? null : value(number));
+  return [
+    ['Author', 'Login', ...columns.map(({ header }) => header)],
+    ...rows.map((row) => [nameOf(row.key), loginOf(row.key), ...columns.map(({ item, value }) => cell(item.value(row), value))]),
+    ...(team ? [['Team', '', ...columns.map(({ item, value }) => cell(item.team ? item.team(team, perAuthor) : null, value))]] : []),
+  ];
+};
+
 function AuthorName({ authorKey }: { authorKey: string }) {
   const { payload } = usePrData();
   const { resolveActorDisplayName, loginOfActorKey, getEffectiveViewerKey, normalizeActorLogin } = useActorIdentity();
@@ -274,6 +305,17 @@ export function AuthorCompareView() {
           summary={`${keys.length} picked`}
         />
         <StatsRangeChips range={range} />
+        {comparison.rows.length > 0 && (
+          <Button
+            className="author-compare-download"
+            hint="The table, in its order, as a spreadsheet file: waits in hours, shares in percent"
+            onClick={() =>
+              downloadCsv(csvFileName('authors-compared'), toCsv(authorCompareCsvRows(sortedRows, nameOf, team, comparison.teamPerAuthor, loginOfActorKey)))
+            }
+          >
+            Download CSV
+          </Button>
+        )}
       </div>
       {keys.length > 0 && (
         <ul className="author-compare-picked" aria-label="Picked authors">

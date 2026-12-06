@@ -234,9 +234,9 @@ Improvements noted once PRs could come from several repos and sources (subscript
     - [x] ~~12. A shorter Review stats page~~ - done (2026-12-05): the table comes right after the four cards; `Visible metric totals` is gone and the three "Top reviewers by…" cards fold under `Top reviewers as bars`; the other charts follow the table.
     - [x] ~~13. Compare: which way is better, and team averages~~ - done (2026-12-05): `lower is better` / `higher is better` under the headings where one is, the best value marked; the Team row's PRs opened, merged and lines changed are averages per author over the whole team.
   - Batch 4, new:
-    - [ ] 14. Useful comments tightened: a commit counts only when it changes the commented file (needs the commits' files).
-    - [ ] 15. `Last 30 days` in the Authors view.
-    - [ ] 16. Export the Review stats table and Compare as CSV.
+    - [x] ~~14. Useful comments tightened~~ - done (2026-12-06): for a comment on a line of code, the author's commit counts only when it changed that line, which GitHub's `isOutdated` on the thread says (already stored, so no commits' files to fetch). Top-level comments, which have no line, still count by the commit's timing. The comment lists behind a `Useful comments` cell use the same rule.
+    - [x] ~~15. `Last 30 days` in the Authors view~~ - done (2026-12-06): beside Last 90 days and All time, in a person's stats, their written comments and Compare.
+    - [x] ~~16. Export as CSV~~ - done (2026-12-06): `Download CSV` above the Review stats table (its reviewers and columns as shown) and in Compare's toolbar (the table in its order, waits in hours, shares in percent, and the Team row).
 
 ### Styling
 

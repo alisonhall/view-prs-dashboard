@@ -126,7 +126,7 @@ export function StatsVisuals({ stats, rows = [], actorsMap = {} }: StatsVisualsP
             <GraphCard title="Top reviewers by approvals" subtitle="Approvals, split by how risky they were" items={topApprovals} onHeaderClick={() => setSortBy('approvals')} />
             <GraphCard
               title="Top reviewers by useful comments"
-              subtitle="Comments whose thread was resolved, or that the author committed within 2 days of"
+              subtitle="Comments whose thread was resolved, or whose line the author changed within 2 days"
               items={topUsefulness}
               onHeaderClick={() => setSortBy('usefulnessSignals')}
             />

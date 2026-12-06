@@ -3,8 +3,8 @@ import { usePrData } from './PrDataContext';
 import { formatStatsRangeDate, localDayEndIso, localDayStartIso, recentStatsStartDate, RECENT_STATS_DAYS } from '../helpers/stats-period.helpers.ts';
 
 // The one date range Review stats and the Authors view share: Review
-// stats' Start and End dates (statsViewState). Both offer "Last 90 days"
-// and "All time" (Review stats "Last 30 days" too), which set those dates;
+// stats' Start and End dates (statsViewState). Both offer "Last 30 days",
+// "Last 90 days" and "All time", which set those dates;
 // other dates, picked in Review stats, show in Authors as they are. The
 // last of those choices is kept for the next visit (localStorage); other
 // dates aren't.

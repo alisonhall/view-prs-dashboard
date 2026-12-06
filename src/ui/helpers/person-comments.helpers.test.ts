@@ -41,6 +41,21 @@ describe('collectPersonComments', () => {
     expect(collectPersonComments([pr, own], 'alex', lower, { ...options, kinds: ['thread'] }).map((c) => c.body)).toEqual(['Helper?']);
   });
 
+  test('useful as Review stats counts it: resolved, or the commit after it changed its line', () => {
+    const lineComment = (isOutdated: boolean) =>
+      entry('3', 'bob', {
+        commentEvents: [{ sourceId: 'c1', threadId: 't1', actor: 'alex', channel: 'thread', occurredAt: '2026-07-01T10:00:00Z' }],
+        reviewThreads: [{ id: 't1', isResolved: false, isOutdated, comments: [{ id: 'c1', path: 'src/a.ts', line: 3 }] }],
+        activityEvents: [{ type: 'commit', actor: 'bob', occurredAt: '2026-07-01T12:00:00Z' }],
+      });
+    expect(collectPersonComments([lineComment(true)], 'alex', lower)[0]).toMatchObject({ followedByAuthorCommit: true, useful: true });
+    expect(collectPersonComments([lineComment(false)], 'alex', lower)[0]).toMatchObject({ followedByAuthorCommit: true, useful: false });
+    // Resolved; and a top-level comment with no commit after it.
+    const [topLevel, resolved] = collectPersonComments([pr], 'alex', lower);
+    expect(resolved).toMatchObject({ resolved: true, useful: true });
+    expect(topLevel).toMatchObject({ followedByAuthorCommit: false, useful: false });
+  });
+
   test('no one: nothing', () => {
     expect(collectPersonComments([pr], '', lower)).toEqual([]);
   });

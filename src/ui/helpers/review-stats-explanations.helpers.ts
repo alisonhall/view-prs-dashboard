@@ -15,7 +15,7 @@ export const REVIEW_STATS_CARD_EXPLANATIONS = {
   approvals:
     'Approvals of PRs. Risky: the PR got a comment, review, change request or commit after the approval. High-risk: a change request after it, or 3 or more of those.',
   usefulness:
-    "Comments on others' PRs that were acted on: the comment's review thread was resolved, or the PR's author committed within 2 days after it. Each comment counts once.",
+    "Comments on others' PRs that were acted on: the comment's review thread was resolved, or the PR's author committed within 2 days after it, and for a comment on a line of code, that commit changed the line (GitHub marks the thread outdated). Each comment counts once.",
 } as const;
 
 // Reviewer, then each column of REVIEW_STATS_COLUMN_CATALOG
@@ -29,7 +29,7 @@ export const REVIEW_STATS_COLUMN_EXPLANATIONS = {
   riskyApprovals: 'Their approvals after which the PR got a comment, review, change request or commit.',
   highRiskApprovals: 'Their approvals followed by a change request, or by 3 or more comments, reviews, change requests and commits.',
   usefulnessSignals:
-    "Their comments that were acted on: the review thread was resolved, or the PR's author committed within 2 days after it. Each comment counts once.",
+    "Their comments that were acted on: the review thread was resolved, or the PR's author committed within 2 days after it, and for a comment on a line of code, that commit changed the line. Each comment counts once.",
   commentsFollowedByAuthorCommit: "Their comments the PR's author committed within 2 days after.",
   resolvedThreadComments: 'Their comments in review threads that are now resolved.',
   prCount: "Others' PRs they commented on, reviewed or approved.",
