@@ -25,4 +25,10 @@ describe('CompareTrendChart', () => {
     expect(screen.getByText('Dec (so far)', { selector: 'text' })).toBeInTheDocument();
     expect(screen.getByText(/Dec 2026 isn't over yet/)).toBeInTheDocument();
   });
+
+  test('a first month the range starts partway through says from which day', () => {
+    renderChart({ firstFrom: 'Oct 7' });
+    expect(screen.getByText('Oct 2026 (from Oct 7)', { selector: 'text' })).toBeInTheDocument();
+    expect(screen.getByText('Ana, Oct 2026 (from Oct 7): 3 PRs merged', { selector: 'title' })).toBeInTheDocument();
+  });
 });

@@ -29,7 +29,7 @@ import {
   type TeamPerAuthor,
 } from '../helpers/author-compare.helpers.ts';
 import { formatWait, type TeamMedians } from '../helpers/author-stats.helpers.ts';
-import { localMonthOf } from '../helpers/stats-period.helpers.ts';
+import { localMonthOf, partialStartMonth } from '../helpers/stats-period.helpers.ts';
 import { csvFileName, downloadCsv, toCsv, type CsvCell } from '../helpers/csv.helpers.ts';
 import { Button } from './ui/Button';
 import { createPrUserInitialsHelpers } from '../helpers/pr-user-initials.helpers.ts';
@@ -289,6 +289,7 @@ export function AuthorCompareView() {
   };
   const team = comparison.rows[0]?.stats.team;
   const rangeWords = range.kind === 'all' ? 'All their stored PRs' : `PRs opened ${range.words}`;
+  const partialStart = partialStartMonth(range.startDate);
 
   return (
     <section className="author-compare" aria-label="Compare authors">
@@ -461,6 +462,7 @@ export function AuthorCompareView() {
                 <CompareTrendChart
                   months={comparison.months}
                   unfinishedLast={comparison.months[comparison.months.length - 1] === localMonthOf()}
+                  firstFrom={partialStart && comparison.months[0] === partialStart.month ? partialStart.from : ''}
                   unit={trend === 'merged' ? 'PRs merged' : 'lines changed'}
                   label={trend === 'merged' ? 'PRs merged by month' : 'Lines changed by month'}
                   series={comparison.rows.map((row) => ({

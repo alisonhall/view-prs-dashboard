@@ -37,9 +37,14 @@ describe('csv', () => {
     const revokeObjectURL = jest.fn();
     Object.assign(window.URL, { createObjectURL, revokeObjectURL });
     const click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    jest.useFakeTimers();
     expect(downloadCsv('a.csv', 'x\r\n')).toBe(true);
     expect(click).toHaveBeenCalledTimes(1);
+    // Let go a moment later, once the browser has started the download.
+    expect(revokeObjectURL).not.toHaveBeenCalled();
+    jest.advanceTimersByTime(1000);
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:x');
+    jest.useRealTimers();
     expect(document.querySelector('a[download]')).toBeNull();
     expect(blobs[0]!.type).toBe('text/csv;charset=utf-8');
     expect(blobs[0]!.size).toBe(3 + 3);

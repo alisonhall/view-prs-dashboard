@@ -291,6 +291,15 @@ describe('AuthorStatsSection', () => {
     expect(months[months.length - 1].startsWith(`${thisMonthLabel} (so far)`)).toBe(true);
   });
 
+  test('Over time says from which day for a month the dates start partway through', () => {
+    renderSection('octocat', ROWS, { startDate: '2026-07-01', endDate: '' });
+    expect(within(card('Over time')).getAllByRole('row')[1].textContent).toMatch(/^Jul 2026\d/);
+    renderSection('mona', {
+      'acme/web#71': { repo: 'acme/web', prNumber: '71', data: { authorLogin: 'mona', createdAt: '2026-07-20T12:00:00Z' } },
+    }, { startDate: '2026-07-04', endDate: '2026-07-31' });
+    expect(within(screen.getAllByRole('group', { name: 'Over time' })[1]).getAllByRole('row')[1].textContent.startsWith('Jul 2026 (from Jul 4)')).toBe(true);
+  });
+
   test('the slowest 1 in 10 shows under a median once there are 5 PRs', () => {
     const rows = {};
     [1, 2, 3, 4, 20].forEach((hours, index) => {

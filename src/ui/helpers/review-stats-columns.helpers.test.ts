@@ -61,5 +61,7 @@ describe('reviewStatsCsvRows', () => {
     ]);
     // A person's id written as their login.
     expect(reviewStatsCsvRows([{ login: 'actor:frank', name: 'Frank' }], [], (key) => key.replace('actor:', ''))[1]).toEqual(['Frank', 'frank']);
+    // No name: the login, not the id.
+    expect(reviewStatsCsvRows([{ login: 'actor:frank', name: '' }], [], (key) => key.replace('actor:', ''))[1]).toEqual(['frank', 'frank']);
   });
 });

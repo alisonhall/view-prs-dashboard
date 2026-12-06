@@ -25,10 +25,13 @@ export const csvFileName = (stem: string, now: Date = new Date()): string => {
 };
 
 // Saves the CSV as a file through a temporary link. False where the
-// browser can't (no Blob or object URLs).
+// browser can't (no Blob or object URLs). The link's URL is let go a
+// moment later, not straight after the click: some browsers (Safari,
+// older Firefox) start the download only after the click returns, and
+// would find it gone.
 export const downloadCsv = (fileName: string, csv: string): boolean => {
   if (typeof Blob === 'undefined' || typeof window === 'undefined' || !window.URL?.createObjectURL) return false;
-  const url = window.URL.createObjectURL(new Blob(['﻿', csv], { type: 'text/csv;charset=utf-8' }));
+  const url = window.URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }));
   const anchor = document.createElement('a');
   anchor.href = url;
   anchor.download = fileName;
@@ -38,7 +41,7 @@ export const downloadCsv = (fileName: string, csv: string): boolean => {
     anchor.click();
   } finally {
     anchor.remove();
-    window.URL.revokeObjectURL(url);
+    setTimeout(() => window.URL.revokeObjectURL(url), 1000);
   }
   return true;
 };

@@ -98,7 +98,7 @@ export const reviewStatsCsvRows = (
   return [
     ['Reviewer', 'Login', ...columns.map(({ label }) => label)],
     ...reviewerRows.map((reviewer) => [
-      String(reviewer.name || reviewer.login || ''),
+      String(reviewer.name || '') || loginOf(String(reviewer.login || '')),
       loginOf(String(reviewer.login || '')),
       ...columns.map(({ key }) => Number((reviewer as Record<string, unknown>)[key] ?? 0) || 0),
     ]),

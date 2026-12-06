@@ -25,6 +25,17 @@ const toIsoSeconds = (date: Date) => (Number.isFinite(date.getTime()) ? date.toI
 // chart's last point is unfinished when it's this month.
 export const localMonthOf = (ms: number = Date.now()): string => localDateOf(ms).slice(0, 7);
 
+// When a range starts partway through a month (Last 30 days from Nov 7),
+// that month and "from Nov 7" for its label in a month table or chart,
+// whose first month would otherwise read as a whole, smaller month. Null
+// with no start date or one on the 1st.
+const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+export const partialStartMonth = (startDate: string): { month: string; from: string } | null => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(startDate || ""));
+  if (!match || match[3] === "01") return null;
+  return { month: `${match[1]}-${match[2]}`, from: `${SHORT_MONTHS[Number(match[2]) - 1] ?? match[2]} ${Number(match[3])}` };
+};
+
 export const localDayStartIso = (date: string): string => (date ? toIsoSeconds(new Date(`${date}T00:00:00`)) : "");
 export const localDayEndIso = (date: string): string => (date ? toIsoSeconds(new Date(`${date}T23:59:59`)) : "");
 
