@@ -7,10 +7,9 @@ import type {
 } from "./pr-actor-identity.helpers.ts";
 import type { StatsDateRange } from "./pr-review-stats-date-bucketing.helpers.ts";
 import { isBotActor } from "./bot-actors.helpers.ts";
+import { USEFUL_COMMENT_COMMIT_WINDOW_MS, findCommentThread, isUsefulComment } from "./useful-comments.helpers.ts";
 
-// A comment counts as acted on when the PR's author committed within this
-// long after it: a commit weeks later isn't a sign it was about the comment.
-export const USEFUL_COMMENT_COMMIT_WINDOW_MS = 2 * 24 * 60 * 60 * 1000;
+export { USEFUL_COMMENT_COMMIT_WINDOW_MS };
 
 // Review statistics' numbers: each PR's metrics with every count coerced
 // to a number, the per-reviewer stats table (comments, usefulness
@@ -466,6 +465,7 @@ const createPrReviewStatsAggregationHelpers = ({
         });
       }
 
+      const rowThreads = asArraySafe(row.reviewThreads);
       const commentsByActor = new Map<string, CommentStat>();
       filteredCommentEvents.forEach((event) => {
         const login = normalizeActorLoginSafe(event?.actor);
@@ -513,8 +513,10 @@ const createPrReviewStatsAggregationHelpers = ({
           commentStat.followedByAuthorCommitWithin24hCount += 1;
         }
         // A useful comment: its thread was resolved, or the author
-        // committed soon after it. Each comment counts once.
-        if (event?.conversationResolved === true || actedOn) {
+        // committed soon after it and (on a line of code) changed that
+        // line. Each comment counts once.
+        const thread = event?.channel === "thread" ? findCommentThread(rowThreads, event) : null;
+        if (isUsefulComment({ resolved: event?.conversationResolved === true || thread?.isResolved === true, followedByAuthorCommit: actedOn, thread })) {
           commentStat.usefulnessSignals += 1;
         }
       });

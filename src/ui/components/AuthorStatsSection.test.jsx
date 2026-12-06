@@ -175,6 +175,21 @@ describe('AuthorStatsSection', () => {
     expect(window.localStorage.getItem(AUTHOR_STATS_RANGE_STORAGE_KEY)).toBe('all');
   });
 
+  test('Last 30 days counts only the PRs opened in the last 30 days, and is kept in this browser', () => {
+    window.localStorage.clear();
+    const rows = {
+      ...ROWS,
+      'acme/web#4': { repo: 'acme/web', data: { authorLogin: 'octocat', createdAt: daysAgo(10), reviews: [] } },
+      'acme/web#5': { repo: 'acme/web', data: { authorLogin: 'octocat', createdAt: daysAgo(45), reviews: [] } },
+    };
+    renderSection('octocat', rows);
+    expect(screen.getByRole('heading', { name: 'Across their 2 PRs opened in the last 90 days' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Last 30 days' }));
+    expect(screen.getByRole('heading', { name: 'Across their 1 PR opened in the last 30 days' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Last 30 days' })).toHaveAttribute('aria-pressed', 'true');
+    expect(window.localStorage.getItem(AUTHOR_STATS_RANGE_STORAGE_KEY)).toBe('30d');
+  });
+
   test("shares Review stats' dates: other dates show as they are, and the PRs opened between them count", () => {
     renderSection('octocat', ROWS, { startDate: '2026-07-04', endDate: '2026-07-31' });
     expect(screen.getByRole('heading', { name: 'Across their 1 PR opened between Jul 4, 2026 and Jul 31, 2026' })).toBeInTheDocument();
@@ -274,6 +289,15 @@ describe('AuthorStatsSection', () => {
     }, {});
     const months = within(card('Over time')).getAllByRole('row').map((row) => row.textContent);
     expect(months[months.length - 1].startsWith(`${thisMonthLabel} (so far)`)).toBe(true);
+  });
+
+  test('Over time says from which day for a month the dates start partway through', () => {
+    renderSection('octocat', ROWS, { startDate: '2026-07-01', endDate: '' });
+    expect(within(card('Over time')).getAllByRole('row')[1].textContent).toMatch(/^Jul 2026\d/);
+    renderSection('mona', {
+      'acme/web#71': { repo: 'acme/web', prNumber: '71', data: { authorLogin: 'mona', createdAt: '2026-07-20T12:00:00Z' } },
+    }, { startDate: '2026-07-04', endDate: '2026-07-31' });
+    expect(within(screen.getAllByRole('group', { name: 'Over time' })[1]).getAllByRole('row')[1].textContent.startsWith('Jul 2026 (from Jul 4)')).toBe(true);
   });
 
   test('the slowest 1 in 10 shows under a median once there are 5 PRs', () => {

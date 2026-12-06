@@ -3,6 +3,7 @@
 import {
   isReviewStatsColumnShown,
   normalizeReviewStatsColumnChoices,
+  reviewStatsCsvRows,
   readStoredReviewStatsColumnChoices,
   REVIEW_STATS_COLUMN_CATALOG,
   REVIEW_STATS_COLUMNS_STORAGE_KEY,
@@ -44,5 +45,23 @@ describe('review-stats-columns.helpers', () => {
     expect(readStoredReviewStatsColumnChoices()).toEqual({ threadComments: true });
     window.localStorage.setItem(REVIEW_STATS_COLUMNS_STORAGE_KEY, '{not json');
     expect(readStoredReviewStatsColumnChoices()).toBeNull();
+  });
+});
+
+describe('reviewStatsCsvRows', () => {
+  test('the reviewers in their order, with name and login, then the columns shown in the table order', () => {
+    const rows = [
+      { login: 'frank', name: 'Frank Ng', comments: 31, approvals: 17, prCount: 24 },
+      { login: 'bob', name: '', comments: 0, approvals: undefined, prCount: 3 },
+    ];
+    expect(reviewStatsCsvRows(rows, ['prCount', 'comments', 'approvals'])).toEqual([
+      ['Reviewer', 'Login', 'Comments', 'Approvals', 'PRs touched'],
+      ['Frank Ng', 'frank', 31, 17, 24],
+      ['bob', 'bob', 0, 0, 3],
+    ]);
+    // A person's id written as their login.
+    expect(reviewStatsCsvRows([{ login: 'actor:frank', name: 'Frank' }], [], (key) => key.replace('actor:', ''))[1]).toEqual(['Frank', 'frank']);
+    // No name: the login, not the id.
+    expect(reviewStatsCsvRows([{ login: 'actor:frank', name: '' }], [], (key) => key.replace('actor:', ''))[1]).toEqual(['frank', 'frank']);
   });
 });

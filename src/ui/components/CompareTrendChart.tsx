@@ -37,6 +37,7 @@ export function CompareTrendChart({
   unit,
   label,
   unfinishedLast = false,
+  firstFrom = '',
 }: {
   months: string[];
   series: CompareTrendSeries[];
@@ -45,6 +46,9 @@ export function CompareTrendChart({
   label: string;
   // The last month isn't over yet.
   unfinishedLast?: boolean;
+  // The first month only counts from this day ("Nov 7"): the range starts
+  // partway through it.
+  firstFrom?: string;
 }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(640);
@@ -77,7 +81,8 @@ export function CompareTrendChart({
   const shownLabels = labelIndexes.filter((index, position) => position === labelIndexes.length - 1 || months.length - 1 - index >= labelEvery / 2 || index === 0);
   const lastIndex = months.length - 1;
   const isUnfinished = (index: number) => unfinishedLast && index === lastIndex;
-  const soFar = (index: number) => (isUnfinished(index) ? ' (so far)' : '');
+  const soFar = (index: number) =>
+    [index === 0 && firstFrom ? `from ${firstFrom}` : '', isUnfinished(index) ? 'so far' : ''].filter(Boolean).map((words) => ` (${words})`).join('');
 
   return (
     <div className="compare-trend" ref={boxRef}>

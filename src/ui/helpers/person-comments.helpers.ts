@@ -1,6 +1,6 @@
 import type { PrActivityEvent, PrEntry, ReviewThread, ReviewThreadComment } from "../types/pr-data.ts";
 import type { GetPreferredActorKey, NormalizeActorLogin } from "./pr-actor-identity.helpers.ts";
-import { USEFUL_COMMENT_COMMIT_WINDOW_MS } from "./pr-review-stats-aggregation.helpers.ts";
+import { USEFUL_COMMENT_COMMIT_WINDOW_MS, findCommentThread, isUsefulComment } from "./useful-comments.helpers.ts";
 
 // The comments one person wrote on stored PRs (top-level and in review
 // threads, from each PR's commentEvents), each with the PR it's on and,
@@ -24,9 +24,11 @@ export interface PersonComment {
   thread: ReviewThread | null;
   // A thread comment whose thread is resolved.
   resolved: boolean;
-  // Whether the PR's author pushed a commit within 2 days after it (as
-  // Review stats counts a comment acted on).
+  // Whether the PR's author pushed a commit within 2 days after it.
   followedByAuthorCommit: boolean;
+  // Useful, as Review stats counts it (useful-comments.helpers.ts):
+  // resolved, or that commit changed the line it's on.
+  useful: boolean;
 }
 
 export interface CollectPersonCommentsOptions {
@@ -42,15 +44,7 @@ export interface CollectPersonCommentsOptions {
   getPreferredActorKey?: GetPreferredActorKey;
 }
 
-const findThread = (threads: ReviewThread[], event: PrActivityEvent): ReviewThread | null => {
-  const sourceId = String(event?.sourceId || "");
-  const threadId = String(event?.threadId || "");
-  return (
-    threads.find((thread) => threadId && thread?.id === threadId) ||
-    threads.find((thread) => sourceId && (thread?.comments || []).some((comment) => comment?.id === sourceId)) ||
-    null
-  );
-};
+const findThread = findCommentThread;
 
 const findThreadComment = (thread: ReviewThread | null, event: PrActivityEvent): ReviewThreadComment | null => {
   if (!thread) return null;
@@ -89,6 +83,11 @@ export const collectPersonComments = (
       if (end && !(createdAt <= end)) return;
       const thread = kind === "thread" ? findThread(threads, event) : null;
       const threadComment = findThreadComment(thread, event);
+      const resolved = event?.conversationResolved === true || thread?.isResolved === true;
+      const followedByAuthorCommit = authorCommitTimes.some((time) => {
+        const delay = Date.parse(time) - Date.parse(String(event?.occurredAt || ""));
+        return delay > 0 && delay <= USEFUL_COMMENT_COMMIT_WINDOW_MS;
+      });
       comments.push({
         key: `${prKey}:${event?.sourceId || createdAt || index}`,
         entry,
@@ -99,11 +98,9 @@ export const collectPersonComments = (
         path: String(threadComment?.path || ""),
         line: threadComment?.line ?? threadComment?.originalLine ?? null,
         thread,
-        resolved: event?.conversationResolved === true || thread?.isResolved === true,
-        followedByAuthorCommit: authorCommitTimes.some((time) => {
-          const delay = Date.parse(time) - Date.parse(String(event?.occurredAt || ""));
-          return delay > 0 && delay <= USEFUL_COMMENT_COMMIT_WINDOW_MS;
-        }),
+        resolved,
+        followedByAuthorCommit,
+        useful: isUsefulComment({ resolved, followedByAuthorCommit, thread }),
       });
     });
   }

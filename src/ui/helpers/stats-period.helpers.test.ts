@@ -5,6 +5,7 @@ import {
   localDayEndIso,
   localDayStartIso,
   localMonthOf,
+  partialStartMonth,
   previousStatsPeriod,
   recentStatsStartDate,
   statsRangeOfDates,
@@ -65,6 +66,12 @@ describe('dates in the viewer\'s time zone', () => {
     expect(localDateOf(lateEvening)).toBe('2026-12-05');
     expect(recentStatsStartDate(lateEvening, 1)).toBe('2026-12-05');
     expect(recentStatsStartDate(lateEvening, 90)).toBe('2026-09-07');
+  });
+
+  test('a range starting partway through a month says from which day; on the 1st, or with no start, nothing', () => {
+    expect(partialStartMonth('2026-11-07')).toEqual({ month: '2026-11', from: 'Nov 7' });
+    expect(partialStartMonth('2026-11-01')).toBeNull();
+    expect(partialStartMonth('')).toBeNull();
   });
 
   test('the local month: still November until local midnight', () => {

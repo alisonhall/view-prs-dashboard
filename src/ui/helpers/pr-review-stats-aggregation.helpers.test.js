@@ -359,6 +359,35 @@ describe("review stats aggregation helpers", () => {
       expect(result.summary.usefulnessSignals).toBe(2);
     });
 
+    test("given a line comment the author committed after, when building stats, then it is useful only when that commit changed the line (its thread outdated)", () => {
+      const { buildReviewerStats } = createHelpers();
+      const thread = (id, isOutdated) => ({ id, isResolved: false, isOutdated, comments: [{ id: `${id}-c`, path: "src/a.ts" }] });
+
+      const result = buildReviewerStats(
+        [
+          row("1", {
+            commentEvents: [
+              // The commit changed its line: useful.
+              comment("reviewer-a", "2026-07-10T12:00:00Z", { threadId: "t1", sourceId: "t1-c" }),
+              // A commit elsewhere in the PR: not useful, though followed.
+              comment("reviewer-a", "2026-07-10T12:05:00Z", { threadId: "t2", sourceId: "t2-c" }),
+              // Found by the comment's id: outdated, useful.
+              comment("reviewer-a", "2026-07-10T12:06:00Z", { sourceId: "t3-c" }),
+              // A top-level comment has no line: the timing decides.
+              comment("reviewer-a", "2026-07-10T12:07:00Z", { channel: "top-level" }),
+              // A thread that isn't stored: the timing decides.
+              comment("reviewer-a", "2026-07-10T12:08:00Z", { threadId: "review-9" }),
+            ],
+            reviewThreads: [thread("t1", true), thread("t2", false), thread("t3", true)],
+            activityEvents: [authorCommit("2026-07-10T15:00:00Z")],
+          }),
+        ],
+        {},
+      );
+
+      expect(reviewerByLogin(result, "reviewer-a")).toMatchObject({ comments: 5, commentsFollowedByAuthorCommit: 5, usefulnessSignals: 4 });
+    });
+
     test("given a comment whose thread was resolved and that the author committed after, when building stats, then it is one useful comment", () => {
       const { buildReviewerStats } = createHelpers();
 

@@ -6,6 +6,7 @@
 // straight away, before user-defaults.json has been read.
 
 import { REVIEW_STATS_COLUMN_EXPLANATIONS as EXPLAINED } from './review-stats-explanations.helpers.ts';
+import type { CsvCell } from './csv.helpers.ts';
 
 export interface ReviewStatsColumnEntry {
   key: string;
@@ -83,4 +84,23 @@ export const storeReviewStatsColumnChoices = (choices: ReviewStatsColumnChoices)
   } catch (_error) {
     // Only the first draw uses the copy; user-defaults.json keeps the choices.
   }
+};
+
+// The table as CSV rows, as it shows: its reviewers in its order, a row
+// each with their name and GitHub login (loginOf: a reviewer's key is a
+// person's id), then the columns shown.
+export const reviewStatsCsvRows = (
+  reviewerRows: ReadonlyArray<{ name?: unknown; login?: unknown }>,
+  columnKeys: readonly string[],
+  loginOf: (key: string) => string = (key) => key,
+): CsvCell[][] => {
+  const columns = REVIEW_STATS_COLUMN_CATALOG.filter(({ key }) => columnKeys.includes(key));
+  return [
+    ['Reviewer', 'Login', ...columns.map(({ label }) => label)],
+    ...reviewerRows.map((reviewer) => [
+      String(reviewer.name || '') || loginOf(String(reviewer.login || '')),
+      loginOf(String(reviewer.login || '')),
+      ...columns.map(({ key }) => Number((reviewer as Record<string, unknown>)[key] ?? 0) || 0),
+    ]),
+  ];
 };

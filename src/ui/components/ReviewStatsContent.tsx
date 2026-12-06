@@ -62,6 +62,7 @@ import { createPrUserInitialsHelpers } from '../helpers/pr-user-initials.helpers
 import {
   isReviewStatsColumnShown,
   REVIEW_STATS_COLUMN_CATALOG,
+  reviewStatsCsvRows,
   type ReviewStatsColumnChoices,
 } from '../helpers/review-stats-columns.helpers.ts';
 import {
@@ -69,6 +70,7 @@ import {
   REVIEW_STATS_COLUMN_EXPLANATIONS,
 } from '../helpers/review-stats-explanations.helpers.ts';
 import type { ReviewerRow as ReviewerRowData, StatsSource } from '../helpers/pr-review-stats-aggregation.helpers.ts';
+import { csvFileName, downloadCsv, toCsv } from '../helpers/csv.helpers.ts';
 
 const { formatIsoDatetime } = createPrFormattingHelpers();
 const { getUserInitials } = createPrUserInitialsHelpers();
@@ -414,6 +416,7 @@ export function ReviewStatsContent() {
   const { choices: columnChoices, setColumnShown } = useReviewStatsColumns();
   const [openCell, setOpenCell] = useState<OpenCell | null>(null);
   const columnKeys = shownColumnKeys(columnChoices);
+  const { loginOfActorKey } = useActorIdentity();
 
   // Memoized on [payload, buildReviewerStats, applyStatsControls, isVisible]
   // specifically, not [rows, actorsMap] (which would be new references on
@@ -502,6 +505,15 @@ export function ReviewStatsContent() {
       </div>
 
       <div className="stats-table-bar">
+        {stats.reviewerRows.length > 0 && (
+          <Button
+            className="stats-download"
+            hint="The table as shown (its reviewers and columns), as a spreadsheet file"
+            onClick={() => downloadCsv(csvFileName('review-stats'), toCsv(reviewStatsCsvRows(stats.reviewerRows, columnKeys, loginOfActorKey)))}
+          >
+            Download CSV
+          </Button>
+        )}
         <MultiSelectDropdown
           listId="review-stats-columns"
           label="Columns"

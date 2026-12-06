@@ -2,7 +2,7 @@
 
 const { render, screen, within, fireEvent } = require('@testing-library/react');
 require('@testing-library/jest-dom');
-const { AuthorCompareView, AUTHOR_COMPARE_STORAGE_KEY } = require('./AuthorCompareView');
+const { AuthorCompareView, AUTHOR_COMPARE_STORAGE_KEY, authorCompareCsvRows } = require('./AuthorCompareView');
 const { AuthorsViewMode, AUTHORS_MODE_STORAGE_KEY } = require('./AuthorsViewMode');
 const { AUTHOR_STATS_RANGE_STORAGE_KEY } = require('./AuthorStatsSection');
 const { PrDataProvider } = require('../state/PrDataProvider');
@@ -75,6 +75,42 @@ describe('AuthorCompareView', () => {
     expect(cellOf('Ana', 'Median size')).not.toHaveClass('author-compare-best');
     // No better way for PRs opened.
     expect(within(table()).getByRole('columnheader', { name: /PRs opened/ })).not.toHaveTextContent('better');
+  });
+
+  test('Download CSV saves the table in its order: waits in hours, shares in percent, and the team row', async () => {
+    const blobs = [];
+    Object.assign(window.URL, { createObjectURL: jest.fn((blob) => blobs.push(blob) && 'blob:x'), revokeObjectURL: jest.fn() });
+    const click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    renderView();
+    fireEvent.click(screen.getByRole('button', { name: 'Download CSV' }));
+    expect(click).toHaveBeenCalledTimes(1);
+    expect(click.mock.contexts[0].download).toMatch(/^authors-compared-\d{4}-\d{2}-\d{2}\.csv$/);
+    // jsdom's Blob has no text().
+    const text = await new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.readAsText(blobs[0]);
+    });
+    const lines = text.replace(/^\uFEFF/, '').trim().split('\r\n');
+    expect(lines[0]).toBe(
+      'Author,Login,PRs opened,PRs merged,Lines changed,Median size (lines),First response (hours),Time to merge (hours),Changes requested (%),Review rounds,Comments per PR,Threads resolved (%),PRs responded to,Their response time (hours)',
+    );
+    expect(lines.map((line) => line.split(',').slice(0, 5).join(','))).toEqual([
+      'Author,Login,PRs opened,PRs merged,Lines changed',
+      'Ana Lima,ana,2,2,40',
+      'Cy Diaz,cy,1,1,2',
+      'Bo Chan,bo,1,0,400',
+      'Team,,1.3,1,147.3',
+    ]);
+    click.mockRestore();
+  });
+
+  test('the CSV leaves a cell empty where there is no number', () => {
+    const team = { size: null, firstReviewMs: 2 * 60 * 60 * 1000, mergeMs: null, changesRequestedShare: 0.5, reviewRounds: null, commentsReceived: null, resolvedShare: null };
+    const row = { key: 'ana', merged: 0, linesAdded: 0, linesDeleted: 0, stats: { prs: 1, size: null, firstReviewMs: null, mergeMs: null, changesRequestedPrs: 0, reviewedPrs: 0, reviewRounds: null, commentsPerPr: null, resolvedThreads: 0, threads: 0, given: { prs: 0, firstResponseMs: 90 * 60 * 1000 } } };
+    const rows = authorCompareCsvRows([row], () => 'Ana', team, { authors: 1, prs: 1, merged: 0, lines: 0 });
+    expect(rows[1]).toEqual(['Ana', 'ana', 1, 0, 0, null, null, null, null, null, null, null, 0, 1.5]);
+    expect(rows[2]).toEqual(['Team', '', 1, 0, 0, null, 2, null, 50, null, null, null, null, null]);
   });
 
   test('with no one picked, it says to pick authors', () => {
