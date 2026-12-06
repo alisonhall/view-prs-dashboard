@@ -352,4 +352,30 @@ describe('BranchDetailPane', () => {
     expect(value.refresh).toHaveBeenCalled();
     expect(await screen.findByRole('status')).toHaveTextContent('spike/cache is now compared with develop.');
   });
+
+  test('Escape in a form closes the form, not the pane', async () => {
+    const user = userEvent.setup();
+    const onClearSelection = jest.fn();
+    const notOut = { ...STATUS, worktreePath: '' };
+    render(wrap(<BranchDetailPane entry={ENTRY} mode="docked" onClose={jest.fn()} onClearSelection={onClearSelection} />, local({ branches: { 'acme/app:spike/cache': notOut } })));
+    await user.click(screen.getByRole('button', { name: 'Check out' }));
+    const form = screen.getByRole('form', { name: 'Check out spike/cache' });
+    await user.click(within(form).getByRole('radio', { name: /A new worktree/ }));
+    within(form).getByRole('button', { name: 'Cancel' }).focus();
+    // The first Escape closes the hint the click left open.
+    await user.keyboard('{Escape}{Escape}');
+    expect(screen.queryByRole('form', { name: 'Check out spike/cache' })).not.toBeInTheDocument();
+    expect(onClearSelection).not.toHaveBeenCalled();
+  });
+
+  test('Change base: a base that names the default branch shows as the default branch, once', async () => {
+    const user = userEvent.setup();
+    const value = local({ repos: { 'acme/app': { path: 'D:/code/app', ok: true, defaultBranch: 'main' } } });
+    render(wrap(<BranchDetailPane entry={{ ...ENTRY, base: 'main' }} mode="docked" onClose={jest.fn()} />, value));
+    await user.click(screen.getByRole('button', { name: 'Change base' }));
+    const select = screen.getByRole('combobox', { name: 'Compare spike/cache with' });
+    await waitFor(() => expect(within(select).getAllByRole('option').map((option) => option.textContent)).toEqual(['main (the default branch)', 'develop']));
+    expect(select).toHaveValue('');
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+  });
 });

@@ -238,7 +238,8 @@ export function BranchDetailPane({ entry, mode, onPrevious, onNext, onClose, onC
   const defaultBranch = repos[entry.repo]?.defaultBranch || (!entry.base ? status?.base || '' : '');
 
   const handleKeyDown = (event: KeyboardEvent) => {
-    if (isDrawer || event.key !== 'Escape' || isEditable(event.target)) return;
+    // A form in the pane that used Escape to close itself keeps the branch shown.
+    if (isDrawer || event.key !== 'Escape' || event.defaultPrevented || isEditable(event.target)) return;
     event.preventDefault();
     onClearSelection();
   };

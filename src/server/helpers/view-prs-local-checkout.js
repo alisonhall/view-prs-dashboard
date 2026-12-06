@@ -611,20 +611,6 @@ const createViewPrsLocalCheckout = ({
     return { ...result, commits };
   };
 
-  // New branch (Tracked Branches): a local branch named `name` started from
-  // `start` - a branch of the clone as refs/heads/<branch> or
-  // refs/remotes/<remote>/<branch>, fetched first when `fetch` (a local
-  // branch's upstream on the repo's remote; a remote branch itself), so it
-  // starts from the newest - tracking nothing (it's pushed later, with
-  // git push -u). Then, as `mode` says:
-  // - "worktree": in a new worktree at the repo's worktree folder (as Check
-  //   out makes a PR's), then the repo's after-command there, if any.
-  // - "switch": the clone's own folder switched to it (git switch -c) -
-  //   refused with uncommitted changes there, mid-rebase, or for a clone
-  //   whose folder has no checkout of its own (a bare one).
-  // One at a time per clone, with Check out, Fetch and Pull. => { branch,
-  // oid, worktreePath, startedFrom, fetched, warning?, output } - or throws
-  // with .status and .output.
   // The clone's own checkout, for switching it to another branch: refused
   // when there's none (a bare clone), a rebase is going on, or tracked
   // files have uncommitted changes (a switch could carry or clash with
@@ -715,6 +701,20 @@ const createViewPrsLocalCheckout = ({
     }
   };
 
+  // New branch (Tracked Branches): a local branch named `name` started from
+  // `start` - a branch of the clone as refs/heads/<branch> or
+  // refs/remotes/<remote>/<branch>, fetched first when `fetch` (a local
+  // branch's upstream on the repo's remote; a remote branch itself), so it
+  // starts from the newest - tracking nothing (it's pushed later, with
+  // git push -u). Then, as `mode` says:
+  // - "worktree": in a new worktree at the repo's worktree folder (as Check
+  //   out makes a PR's), then the repo's after-command there, if any.
+  // - "switch": the clone's own folder switched to it (git switch -c) -
+  //   refused with uncommitted changes there, mid-rebase, or for a clone
+  //   whose folder has no checkout of its own (a bare one).
+  // One at a time per clone, with Check out, Fetch and Pull. => { branch,
+  // oid, worktreePath, startedFrom, fetched, warning?, output } - or throws
+  // with .status and .output.
   const createBranch = async ({ repo, cloneFolder, settings, name, start, fetch = true, mode = "worktree" }) => {
     if (busy.has(repo)) throw checkoutError(busyMessage(repo), { status: 409 });
     busy.add(repo);

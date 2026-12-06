@@ -156,11 +156,12 @@ export function ChangeBaseForm({
   const id = useId();
   const { starts, error: listError } = useBranchStarts(entry.repo, true);
   const choices = baseChoices(starts, entry.branch).filter((name) => name !== defaultBranch);
-  // "" is the default branch.
-  const [chosen, setChosen] = useState(String(entry.base || '').trim());
+  // "" is the default branch - also when the entry names it outright.
+  const saved = String(entry.base || '').trim();
+  const [chosen, setChosen] = useState(saved && saved === defaultBranch ? '' : saved);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const unchanged = chosen === String(entry.base || '').trim();
+  const unchanged = chosen === saved || (!chosen && saved === defaultBranch);
 
   const save = async () => {
     if (busy || unchanged) return;

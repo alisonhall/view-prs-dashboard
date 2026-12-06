@@ -91,11 +91,9 @@ export const takenProblem = (repo: string, name: string, starts: BranchStart[]) 
   return '';
 };
 
-// Editor and Terminal for a folder of the repo's clone (POST
-// /view-prs/open-folder), as a row's.
-// Open in editor, Terminal and Explorer/Finder for a folder, as the PR
-// pane's (each says on hover what it starts: Settings › Local clones'
-// commands, or the computer's own).
+// Open in editor, Terminal and Explorer/Finder for a folder of the repo's
+// clone (POST /view-prs/open-folder), as the PR pane's (each says on hover
+// what it starts: Settings › Local clones' commands, or the computer's own).
 export function OpenFolderButtons({ repo, folder }: { repo: string; folder: string }) {
   const { showError } = useSnackbar();
   const { platform, openWith } = useLocalBranches();
