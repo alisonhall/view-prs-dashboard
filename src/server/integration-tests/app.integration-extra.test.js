@@ -653,7 +653,7 @@ describe("integration behavior", () => {
 
       const res = await request.put("/local-repos").send({ repo: "owner/repo", path: clone });
       expect(res.status).toBe(200);
-      expect(res.body.repos).toEqual({ "owner/repo": { path: clone, ok: true, branchCount: 2, worktreeCount: 2 } });
+      expect(res.body.repos).toEqual({ "owner/repo": { path: clone, ok: true, branchCount: 2, worktreeCount: 2, defaultBranch: "master" } });
       expect(JSON.parse(fs.readFileSync(process.env.VIEW_PRS_LOCAL_REPOS_FILE, "utf8"))).toEqual({ repos: { "owner/repo": { path: clone } } });
       expect((await request.get("/view-prs/local-repos")).body.repos["owner/repo"]).toMatchObject({ ok: true });
 
@@ -1062,6 +1062,19 @@ describe("integration behavior", () => {
         git(clone, "switch", "-q", before);
         git(clone, "branch", "-D", "switched-here");
         await request.delete("/view-prs/tracked-branches").send({ repo: "owner/repo", branch: "switched-here" });
+
+        // Check out wip, not checked out anywhere: a new worktree (the repo's
+        // choice back to a worktree); again, where it is.
+        const checkedOut = await request.post("/view-prs/tracked-branches/checkout").send({ repo: "owner/repo", branch: "wip" });
+        expect(checkedOut.body).toMatchObject({ ok: true, branch: "wip", mode: "worktree" });
+        expect(fs.existsSync(checkedOut.body.worktreePath)).toBe(true);
+        expect(JSON.parse(fs.readFileSync(process.env.VIEW_PRS_LOCAL_REPOS_FILE, "utf8")).repos["owner/repo"].newBranch).toBeUndefined();
+        expect((await request.post("/view-prs/tracked-branches/checkout").send({ repo: "owner/repo", branch: "wip" })).body).toMatchObject({ ok: true, already: true });
+        expect((await request.get("/view-prs/local-branches")).body.branches["owner/repo:wip"].worktreePath).toBeTruthy();
+        git(clone, "worktree", "remove", "--force", checkedOut.body.worktreePath);
+        // Only tracked branches, of a saved clone.
+        expect((await request.post("/view-prs/tracked-branches/checkout").send({ repo: "owner/repo", branch: "feature" })).status).toBe(404);
+        expect((await request.post("/view-prs/tracked-branches/checkout").send({ repo: "other/repo", branch: "wip" })).status).toBe(404);
 
         // Every branch a new one could start from, on asking.
         const starts = (await request.get("/view-prs/local-repos/branches?repo=owner/repo&starts=1")).body.starts;

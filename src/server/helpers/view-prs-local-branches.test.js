@@ -72,7 +72,7 @@ describe("each PR's local branch", () => {
 
   test("a clone's summary, and the folder checked: a clone of another repo or not one at all says so", async () => {
     const helper = createViewPrsLocalBranches({ runCommand: run, fs });
-    expect(await helper.checkClone("acme/app", clone)).toEqual({ path: clone, ok: true, branchCount: 6, worktreeCount: 2 });
+    expect(await helper.checkClone("acme/app", clone)).toEqual({ path: clone, ok: true, branchCount: 6, worktreeCount: 2, defaultBranch: "main" });
     expect(await helper.checkClone("other/repo", clone)).toEqual({
       path: clone,
       ok: false,

@@ -4,6 +4,7 @@ import { postJson } from '../helpers/pr-http.helpers.ts';
 import { useLocalBranches } from '../state/LocalBranchesContext';
 import { useSnackbar } from '../state/SnackbarContext';
 import { NON_CREDENTIAL_INPUT_PROPS } from '../helpers/form-parsing.helpers.ts';
+import { describeOpenWith, filesAppName, type OpenKind } from './LocalBranchStatus';
 
 // A branch a new one can start from (GET /view-prs/local-repos/branches'
 // starts): refs/heads/<name>, or refs/remotes/<remote>/<name> (remote).
@@ -92,24 +93,45 @@ export const takenProblem = (repo: string, name: string, starts: BranchStart[]) 
 
 // Editor and Terminal for a folder of the repo's clone (POST
 // /view-prs/open-folder), as a row's.
+// Open in editor, Terminal and Explorer/Finder for a folder, as the PR
+// pane's (each says on hover what it starts: Settings › Local clones'
+// commands, or the computer's own).
 export function OpenFolderButtons({ repo, folder }: { repo: string; folder: string }) {
   const { showError } = useSnackbar();
-  const open = async (kind: 'editor' | 'terminal') => {
-    const failed = kind === 'editor' ? "Couldn't open the editor" : "Couldn't open a terminal";
+  const { platform, openWith } = useLocalBranches();
+  const [opening, setOpening] = useState<OpenKind | ''>('');
+  const failed: Record<OpenKind, string> = {
+    editor: "Couldn't open the editor",
+    terminal: "Couldn't open a terminal",
+    files: "Couldn't show the folder",
+  };
+  const open = async (kind: OpenKind) => {
+    setOpening(kind);
     try {
       const { response, result } = await postJson<{ ok?: boolean; error?: string }>('/view-prs/open-folder', { repo, path: folder, with: kind });
-      if (!response.ok || result.ok === false) showError(failed, result.error || `HTTP ${response.status}`);
+      if (!response.ok || result.ok === false) showError(failed[kind], result.error || `HTTP ${response.status}`);
     } catch (error) {
-      showError(failed, error instanceof Error ? error.message : String(error));
+      showError(failed[kind], error instanceof Error ? error.message : String(error));
+    } finally {
+      setOpening('');
     }
   };
+  const filesApp = filesAppName(platform);
   return (
     <span className="open-folder-buttons">
-      <Button title={`Open ${folder} in the editor`} onClick={() => void open('editor')}>
+      <Button disabled={Boolean(opening)} title={describeOpenWith('editor', folder, platform, openWith)} onClick={() => void open('editor')}>
         Open in editor
       </Button>
-      <Button title={`Open a terminal in ${folder}`} onClick={() => void open('terminal')}>
+      <Button disabled={Boolean(opening)} title={describeOpenWith('terminal', folder, platform, openWith)} onClick={() => void open('terminal')}>
         Terminal
+      </Button>
+      <Button
+        disabled={Boolean(opening)}
+        aria-label={`Show in ${filesApp}`}
+        title={describeOpenWith('files', folder, platform, openWith)}
+        onClick={() => void open('files')}
+      >
+        {filesApp}
       </Button>
     </span>
   );

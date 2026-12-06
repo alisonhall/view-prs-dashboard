@@ -4193,6 +4193,7 @@ const createViewPrsApp = ({ production = isProductionEnv } = {}) => {
     pullBranch: (...args) => viewPrsLocalCheckout.pullBranch(...args),
     fetchBranch: (...args) => viewPrsLocalCheckout.fetchBranch(...args),
     createBranch: (...args) => viewPrsLocalCheckout.createBranch(...args),
+    checkOutBranch: (...args) => viewPrsLocalCheckout.checkOutBranch(...args),
     listCleanup: (...args) => viewPrsLocalCheckout.listCleanup(...args),
     removeCleanup: (...args) => viewPrsLocalCheckout.removeCleanup(...args),
     restoreCleanup: (...args) => viewPrsLocalCheckout.restoreCleanup(...args),

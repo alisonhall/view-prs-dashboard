@@ -1103,6 +1103,44 @@ describe("checking out a PR into a worktree", () => {
     expect(git(folder, "rev-parse", "HEAD")).toBe(newer);
   });
 
+  test("Check out a tracked branch: in a new worktree (its after-command run), or the clone switched to it; already checked out changes nothing", async () => {
+    const { folder } = ownClone("check-out-branch");
+    const { checkout } = setUp();
+    git(folder, "branch", "idea/one", "main");
+    git(folder, "branch", "idea/two", "main");
+    const made = await checkout.checkOutBranch({ repo: "acme/app", cloneFolder: folder, settings: { after: "touch after-ran" }, branch: "idea/one" });
+    const tree = path.join(root, "check-out-branch", "app-idea_one");
+    expect(made).toMatchObject({ branch: "idea/one", mode: "worktree" });
+    expect(made.already).toBeUndefined();
+    samePath(made.worktreePath, tree);
+    expect(git(tree, "rev-parse", "--abbrev-ref", "HEAD")).toBe("idea/one");
+    expect(fs.existsSync(path.join(tree, "after-ran"))).toBe(true);
+    // Already checked out: where, nothing made.
+    const again = await checkout.checkOutBranch({ repo: "acme/app", cloneFolder: folder, branch: "idea/one", mode: "switch" });
+    expect(again).toMatchObject({ already: true });
+    samePath(again.worktreePath, tree);
+    expect(git(folder, "rev-parse", "--abbrev-ref", "HEAD")).toBe("main");
+
+    // Switching the clone: refused with uncommitted changes there, then done.
+    fs.writeFileSync(path.join(folder, "staged.txt"), "x");
+    git(folder, "add", "staged.txt");
+    await expect(checkout.checkOutBranch({ repo: "acme/app", cloneFolder: folder, branch: "idea/two", mode: "switch" })).rejects.toMatchObject({
+      status: 409,
+      message: expect.stringContaining("Uncommitted"),
+    });
+    git(folder, "reset", "-q", "--hard");
+    fs.rmSync(path.join(folder, "staged.txt"), { force: true });
+    const switched = await checkout.checkOutBranch({ repo: "acme/app", cloneFolder: folder, branch: "idea/two", mode: "switch" });
+    samePath(switched.worktreePath, folder);
+    expect(git(folder, "rev-parse", "--abbrev-ref", "HEAD")).toBe("idea/two");
+
+    await expect(checkout.checkOutBranch({ repo: "acme/app", cloneFolder: folder, branch: "nope" })).rejects.toMatchObject({ status: 404 });
+    // Where its worktree would go is taken.
+    git(folder, "branch", "idea/three", "main");
+    fs.mkdirSync(path.join(root, "check-out-branch", "app-idea_three"));
+    await expect(checkout.checkOutBranch({ repo: "acme/app", cloneFolder: folder, branch: "idea/three" })).rejects.toMatchObject({ status: 409 });
+  });
+
   test("placeholders are the quoted variables; folder names have no / nor anything Windows refuses; the reason skips a shell's complaints", () => {
     expect(expandPlaceholders("my-tool add {branch} --pr {number} {unknown}")).toBe('my-tool add "$VIEW_PRS_BRANCH" --pr "$VIEW_PRS_NUMBER" {unknown}');
     expect(worktreeFolderFor("", path.join(root, "app"), "feature/a")).toBe(path.join(root, "app-feature_a"));

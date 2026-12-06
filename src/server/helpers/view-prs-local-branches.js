@@ -771,7 +771,14 @@ const createViewPrsLocalBranches = ({
 
   const summarizeClone = (folder, clone) =>
     clone.ok
-      ? { path: folder, ok: true, branchCount: clone.branches.length, worktreeCount: clone.worktrees.length }
+      ? {
+          path: folder,
+          ok: true,
+          branchCount: clone.branches.length,
+          worktreeCount: clone.worktrees.length,
+          // What a tracked branch with no base of its own is compared with.
+          ...(clone.defaultBranch ? { defaultBranch: clone.defaultBranch } : {}),
+        }
       : { path: folder, ok: false, error: clone.error };
 
   // localRepos: repo => folder. prs: [{ key, repo, number, branch, headOid,

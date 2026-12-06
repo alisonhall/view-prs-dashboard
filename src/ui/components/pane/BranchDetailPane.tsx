@@ -10,7 +10,8 @@ import { useTrackedBranchActions } from '../../state/useTrackedBranchActions';
 import { useLocalBranches } from '../../state/LocalBranchesContext';
 import { useFocusTrap } from '../../state/useFocusTrap';
 import { formatShortAge } from '../../helpers/pr-row-signals.helpers.ts';
-import { describeBranchChips, describeBranchWhere, formatCommitAge, trackedBranchKey } from '../../helpers/tracked-branches.helpers.ts';
+import { describeBranchChips, describeBranchWhere, formatCommitAge, githubCompareUrl, trackedBranchKey } from '../../helpers/tracked-branches.helpers.ts';
+import { ChangeBaseForm, CheckOutBranchForm, describeCheckOut } from './BranchPaneForms';
 
 // One of a tracked branch's commits (GET /view-prs/tracked-branches/commits).
 export interface BranchCommit {
@@ -202,7 +203,9 @@ export interface BranchDetailPaneProps {
  * The detail pane for a tracked branch (one with no PR): the PR pane's
  * frame - docked beside the table, or a drawer below 900px - with the
  * branch's name, where it's checked out, how it stands against its base
- * and upstream, its note, Open in editor and Terminal, and its commits
+ * and upstream, its note, Fetch, Pull, New branch, Check out (when it
+ * isn't), Change base, Create PR (GitHub's compare page, once it's
+ * pushed), Open in editor, Terminal and Explorer/Finder, and its commits
  * since it left its base (a main branch: its newest), each marked when
  * it isn't on GitHub.
  */
@@ -220,7 +223,11 @@ export function BranchDetailPane({ entry, mode, onPrevious, onNext, onClose, onC
   const changes = useTrackedBranchChanges(folder ? key : '')[key];
   const chips = describeBranchChips(status, changes);
   const { pull, fetchBranch, pullingKey, fetchingKey, notice, setNotice } = useTrackedBranchActions();
-  const [showNew, setShowNew] = useState(false);
+  // The one form open below the actions: New branch, Check out or Change base.
+  const [form, setForm] = useState<'' | 'new' | 'checkout' | 'base'>('');
+  const toggleForm = (which: 'new' | 'checkout' | 'base') => setForm((open) => (open === which ? '' : which));
+  // Another branch shown: no form left open for it.
+  useEffect(() => setForm(''), [key]);
   const upstream = status?.found && status.upstream && !status.upstream.gone ? status.upstream : null;
   const uncommitted = changes?.files || [];
   const note = String(entry.note || '').trim();
@@ -228,6 +235,7 @@ export function BranchDetailPane({ entry, mode, onPrevious, onNext, onClose, onC
   const version = [status?.oid, status?.base, status?.baseBehind, status?.unpushed].join(':');
   const { result, loading, retry } = useBranchCommits(hasClone && status?.found ? entry.repo : '', entry.branch, version);
   const now = Date.now();
+  const defaultBranch = repos[entry.repo]?.defaultBranch || (!entry.base ? status?.base || '' : '');
 
   const handleKeyDown = (event: KeyboardEvent) => {
     if (isDrawer || event.key !== 'Escape' || isEditable(event.target)) return;
@@ -317,10 +325,35 @@ export function BranchDetailPane({ entry, mode, onPrevious, onNext, onClose, onC
             </Button>
           )}
           {hasClone && (
-            <Button icon="branch" pressed={showNew} hint="Make a new branch from it, in a new worktree or the clone's folder, and track it" onClick={() => setShowNew(!showNew)}>
+            <Button icon="branch" pressed={form === 'new'} hint="Make a new branch from it, in a new worktree or the clone's folder, and track it" onClick={() => toggleForm('new')}>
               New branch
             </Button>
           )}
+          {!folder && (
+            <Button pressed={form === 'checkout'} hint="Check it out: in a new worktree, or the clone's folder switched to it" onClick={() => toggleForm('checkout')}>
+              Check out
+            </Button>
+          )}
+          {base !== entry.branch && (
+            <Button pressed={form === 'base'} hint={`What it's compared with: ${base || 'the default branch'} now`} onClick={() => toggleForm('base')}>
+              Change base
+            </Button>
+          )}
+          {base && base !== entry.branch && (upstream ? (
+            <a
+              className="ui-button"
+              href={githubCompareUrl(entry.repo, base, upstream.branch)}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={`Open a PR from ${upstream.branch} into ${base} on GitHub${status.unpushed ? ` - ${status.unpushed} commit${status.unpushed === 1 ? " isn't" : "s aren't"} pushed yet` : ''}`}
+            >
+              Create PR
+            </a>
+          ) : (
+            <Button disabled hint={`Push it first (git push -u origin ${entry.branch}): a PR is opened from a branch on GitHub`}>
+              Create PR
+            </Button>
+          ))}
           {folder && <OpenFolderButtons repo={entry.repo} folder={folder} />}
         </div>
       )}
@@ -330,15 +363,41 @@ export function BranchDetailPane({ entry, mode, onPrevious, onNext, onClose, onC
           {notice.repo && notice.folder && <OpenFolderButtons repo={notice.repo} folder={notice.folder} />}
         </p>
       )}
-      {showNew && status?.found && (
+      {form === 'new' && status?.found && (
         <div className="branch-pane-new">
           <NewBranchForm
             repo={entry.repo}
             start={{ ref: `refs/heads/${entry.branch}`, name: entry.branch }}
-            onCancel={() => setShowNew(false)}
+            onCancel={() => setForm('')}
             onDone={(made) => {
-              setShowNew(false);
+              setForm('');
               setNotice({ text: describeNewBranch(made), repo: entry.repo, folder: made.worktreePath });
+            }}
+          />
+        </div>
+      )}
+      {form === 'checkout' && status?.found && !folder && (
+        <div className="branch-pane-new">
+          <CheckOutBranchForm
+            entry={entry}
+            onCancel={() => setForm('')}
+            onDone={(done) => {
+              setForm('');
+              setNotice({ text: describeCheckOut(done), repo: entry.repo });
+            }}
+          />
+        </div>
+      )}
+      {form === 'base' && status?.found && (
+        <div className="branch-pane-new">
+          <ChangeBaseForm
+            entry={entry}
+            current={base}
+            defaultBranch={defaultBranch}
+            onCancel={() => setForm('')}
+            onDone={(next) => {
+              setForm('');
+              setNotice({ text: `${entry.branch} is now compared with ${next || 'the default branch'}.` });
             }}
           />
         </div>

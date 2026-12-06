@@ -625,6 +625,96 @@ const createViewPrsLocalCheckout = ({
   // One at a time per clone, with Check out, Fetch and Pull. => { branch,
   // oid, worktreePath, startedFrom, fetched, warning?, output } - or throws
   // with .status and .output.
+  // The clone's own checkout, for switching it to another branch: refused
+  // when there's none (a bare clone), a rebase is going on, or tracked
+  // files have uncommitted changes (a switch could carry or clash with
+  // them). => the worktree, or throws.
+  const cleanOwnWorktree = async (clone) => {
+    const own = localBranches.worktreeAt(clone, clone.folder);
+    if (!own) throw checkoutError(`${clone.folder} has no checkout of its own (a bare clone?) - make a new worktree instead`, { status: 409 });
+    if (own.rebasing) throw checkoutError(`A rebase is in progress in ${own.path} - finish or abort it first`, { status: 409 });
+    let status;
+    try {
+      status = await git(own.path, ["--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=no"]);
+    } catch (failure) {
+      throw checkoutError(`git can't read ${own.path}: ${reasonOf(failure)}`, { output: outputOf(failure) });
+    }
+    if (status.replace(/\0/g, "").trim()) {
+      throw checkoutError(`Uncommitted changes in ${own.path} - commit or stash them, or make a new worktree instead`, { status: 409 });
+    }
+    return own;
+  };
+
+  // Where a new worktree for branch goes (the repo's worktree folder
+  // pattern): refused inside the clone's folder or where something is
+  // already.
+  const newWorktreeFolder = (settings, cloneFolder, branch) => {
+    const folder = worktreeFolderFor(settings?.folder, cloneFolder, branch, homeDir());
+    if (isInside(folder, cloneFolder)) {
+      throw checkoutError(`${folder} is inside the clone's folder - git's worktrees go outside it (like ${DEFAULT_WORKTREE_FOLDER})`);
+    }
+    if (fs.existsSync(folder)) throw checkoutError(`${folder} already exists`, { status: 409 });
+    return folder;
+  };
+
+  // The repo's after-command in a new worktree, if it has one. The
+  // worktree's made either way: a failure is a warning. => { output,
+  // warning }.
+  const runAfterCommand = async ({ repo, cloneFolder, settings, branch, folder }) => {
+    if (!settings?.after) return { output: "", warning: "" };
+    try {
+      const result = await runUserCommand(settings.after, folder, {
+        ...(settings?.env || {}),
+        VIEW_PRS_BRANCH: branch,
+        VIEW_PRS_REPO: repo,
+        VIEW_PRS_CLONE: toPosix(cloneFolder),
+        VIEW_PRS_LOCAL_BRANCH: branch,
+        VIEW_PRS_WORKTREE: toPosix(folder),
+      });
+      return { output: outputOf(result), warning: "" };
+    } catch (failure) {
+      return { output: outputOf(failure), warning: `The after-command failed: ${failure?.didTimeout ? "it took too long" : reasonOf(failure)}` };
+    }
+  };
+
+  // Check out a tracked branch that isn't checked out anywhere: in a new
+  // worktree (the repo's folder pattern, then its after-command), or
+  // (mode "switch") the clone's own folder switched to it. Already
+  // checked out: where, changing nothing. => { branch, worktreePath,
+  // mode, already?, warning?, output } - or throws with .status.
+  const checkOutBranch = async ({ repo, cloneFolder, settings, branch: name, mode = "worktree" }) => {
+    if (busy.has(repo)) throw checkoutError(busyMessage(repo), { status: 409 });
+    busy.add(repo);
+    try {
+      const clone = await localBranches.readCloneFresh(repo, cloneFolder);
+      if (!clone.ok) throw checkoutError(clone.error);
+      if (!clone.branches.some((branch) => branch.name === name)) throw checkoutError(`${repo}'s clone has no branch ${name}`, { status: 404 });
+      const existing = worktreeOf(clone, name);
+      if (existing) return { branch: name, worktreePath: existing.path, mode, already: true, output: "" };
+      if (mode === "switch") {
+        const own = await cleanOwnWorktree(clone);
+        try {
+          await git(own.path, ["switch", name]);
+        } catch (failure) {
+          throw checkoutError(`git couldn't switch ${own.path} to ${name}: ${reasonOf(failure)}`, { status: 502, output: outputOf(failure) });
+        }
+        localBranches.forgetClone(repo);
+        return { branch: name, worktreePath: own.path, mode, output: "" };
+      }
+      const folder = newWorktreeFolder(settings, cloneFolder, name);
+      try {
+        await git(clone.folder, ["worktree", "add", folder, name]);
+      } catch (failure) {
+        throw checkoutError(`git couldn't make the worktree: ${reasonOf(failure)}`, { status: 502, output: outputOf(failure) });
+      }
+      const after = await runAfterCommand({ repo, cloneFolder, settings, branch: name, folder });
+      localBranches.forgetClone(repo);
+      return { branch: name, worktreePath: folder, mode, ...(after.warning ? { warning: after.warning } : {}), output: after.output };
+    } finally {
+      busy.delete(repo);
+    }
+  };
+
   const createBranch = async ({ repo, cloneFolder, settings, name, start, fetch = true, mode = "worktree" }) => {
     if (busy.has(repo)) throw checkoutError(busyMessage(repo), { status: 409 });
     busy.add(repo);
@@ -704,18 +794,7 @@ const createViewPrsLocalCheckout = ({
 
       let worktreePath = "";
       if (mode === "switch") {
-        const own = localBranches.worktreeAt(clone, clone.folder);
-        if (!own) throw checkoutError(`${clone.folder} has no checkout of its own (a bare clone?) - make a new worktree instead`, { status: 409 });
-        if (own.rebasing) throw checkoutError(`A rebase is in progress in ${own.path} - finish or abort it first`, { status: 409 });
-        let status;
-        try {
-          status = await git(own.path, ["--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=no"]);
-        } catch (failure) {
-          throw checkoutError(`git can't read ${own.path}: ${reasonOf(failure)}`, { output: outputOf(failure) });
-        }
-        if (status.replace(/\0/g, "").trim()) {
-          throw checkoutError(`Uncommitted changes in ${own.path} - commit or stash them, or make a new worktree instead`, { status: 409 });
-        }
+        const own = await cleanOwnWorktree(clone);
         try {
           await git(own.path, ["switch", "--no-track", "-c", name, oid]);
         } catch (failure) {
@@ -723,36 +802,16 @@ const createViewPrsLocalCheckout = ({
         }
         worktreePath = own.path;
       } else {
-        const folder = worktreeFolderFor(settings?.folder, cloneFolder, name, homeDir());
-        if (isInside(folder, cloneFolder)) {
-          throw checkoutError(`${folder} is inside the clone's folder - git's worktrees go outside it (like ${DEFAULT_WORKTREE_FOLDER})`);
-        }
-        if (fs.existsSync(folder)) throw checkoutError(`${folder} already exists`, { status: 409 });
+        const folder = newWorktreeFolder(settings, cloneFolder, name);
         try {
           await git(clone.folder, ["worktree", "add", "--no-track", "-b", name, folder, oid]);
         } catch (failure) {
           throw checkoutError(`git couldn't make the worktree: ${reasonOf(failure)}`, { status: 502, output: outputOf(failure) });
         }
         worktreePath = folder;
-        if (settings?.after) {
-          // The worktree's made even if this fails.
-          try {
-            const result = await runUserCommand(settings.after, folder, {
-              ...(settings?.env || {}),
-              VIEW_PRS_BRANCH: name,
-              VIEW_PRS_REPO: repo,
-              VIEW_PRS_CLONE: toPosix(cloneFolder),
-              VIEW_PRS_LOCAL_BRANCH: name,
-              VIEW_PRS_WORKTREE: toPosix(folder),
-            });
-            const text = outputOf(result);
-            if (text) outputs.push(text);
-          } catch (failure) {
-            const text = outputOf(failure);
-            if (text) outputs.push(text);
-            warning = [warning, `The after-command failed: ${failure?.didTimeout ? "it took too long" : reasonOf(failure)}`].filter(Boolean).join(". ");
-          }
-        }
+        const after = await runAfterCommand({ repo, cloneFolder, settings, branch: name, folder });
+        if (after.output) outputs.push(after.output);
+        if (after.warning) warning = [warning, after.warning].filter(Boolean).join(". ");
       }
       localBranches.forgetClone(repo);
       return { branch: name, oid, worktreePath, startedFrom, fetched, ...(warning ? { warning } : {}), output: outputs.join("\n") };
@@ -1215,7 +1274,7 @@ const createViewPrsLocalCheckout = ({
   };
 
   // userShell: for Open in editor and Terminal's own commands, run the same way.
-  return { checkOut, fetchPr, pullPr, pullBranch, fetchBranch, createBranch, checkCommands, listCleanup, removeCleanup, restoreCleanup, userShell };
+  return { checkOut, checkOutBranch, fetchPr, pullPr, pullBranch, fetchBranch, createBranch, checkCommands, listCleanup, removeCleanup, restoreCleanup, userShell };
 };
 
 module.exports = {
