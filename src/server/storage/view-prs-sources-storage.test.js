@@ -307,4 +307,83 @@ describe("view-prs sources storage", () => {
     expect(() => storage.addTrackedBranch({ repo: "acme/api", branch: "wip" }, { seedRepos: () => null })).toThrow("couldn't be read");
     expect(fs.existsSync(sourcesFile)).toBe(false);
   });
+
+  test("a tracked branch becomes its PR as its repo is followed, and is tracked again as it was - Undo taking the PR back out", () => {
+    const now = () => new Date("2026-12-10T09:00:00Z");
+    storage.writeSources({
+      subscriptions: [
+        { repo: "acme/api", mode: "recent" },
+        { repo: "acme/web", mode: "numbers", numbers: ["3"] },
+      ],
+      trackedPrs: [],
+      trackedBranches: [
+        { repo: "acme/api", branch: "a", base: "development", note: "Spike", addedAt: "2026-11-01T00:00:00.000Z" },
+        { repo: "acme/web", branch: "b" },
+        { repo: "other/lib", branch: "c", note: "Mine" },
+      ],
+    });
+
+    // Followed for its recent PRs: nothing added.
+    expect(storage.convertTrackedBranch({ repo: "acme/api", branch: "a", number: "12" }, { now })).toEqual({
+      addedTo: "",
+      record: {
+        repo: "acme/api",
+        branch: "a",
+        number: "12",
+        base: "development",
+        note: "Spike",
+        addedAt: "2026-11-01T00:00:00.000Z",
+        convertedAt: "2026-12-10T09:00:00.000Z",
+      },
+    });
+    // Followed by numbers: the number added. Not followed: a tracked PR.
+    expect(storage.convertTrackedBranch({ repo: "acme/web", branch: "b", number: "7" }, { now }).addedTo).toBe("numbers");
+    expect(storage.convertTrackedBranch({ repo: "other/lib", branch: "c", number: "4" }, { now }).addedTo).toBe("trackedPrs");
+    expect(storage.convertTrackedBranch({ repo: "other/lib", branch: "c", number: "4" }, { now })).toBeNull();
+
+    let stored = storage.readSources();
+    expect(stored).not.toHaveProperty("trackedBranches");
+    expect(stored.subscriptions[1]).toEqual({ repo: "acme/web", mode: "numbers", numbers: ["3", "7"] });
+    expect(stored.trackedPrs).toEqual([{ repo: "other/lib", number: "4", addedAt: "2026-12-10T09:00:00.000Z" }]);
+    expect(stored.convertedBranches.map((record) => `${record.repo}:${record.branch}#${record.number}`)).toEqual([
+      "acme/api:a#12",
+      "acme/web:b#7",
+      "other/lib:c#4",
+    ]);
+
+    // Its PR closed without merging: tracked again as it was; the PR stays in view.
+    expect(storage.trackConvertedBranchAgain({ repo: "acme/api", branch: "a" })).toEqual({
+      repo: "acme/api",
+      branch: "a",
+      base: "development",
+      note: "Spike",
+      addedAt: "2026-11-01T00:00:00.000Z",
+    });
+    // Undo: the PR out of view where the conversion put it, and not converting it again.
+    expect(storage.trackConvertedBranchAgain({ repo: "acme/web", branch: "b", dismiss: true })).toEqual({ repo: "acme/web", branch: "b", prDismissed: "7" });
+    expect(storage.trackConvertedBranchAgain({ repo: "other/lib", branch: "c", dismiss: true })).toMatchObject({ note: "Mine", prDismissed: "4" });
+    expect(storage.trackConvertedBranchAgain({ repo: "other/lib", branch: "c" })).toBeNull();
+    stored = storage.readSources();
+    expect(stored.subscriptions[1].numbers).toEqual(["3"]);
+    expect(stored.trackedPrs).toEqual([]);
+    expect(stored).not.toHaveProperty("convertedBranches");
+    expect(stored.trackedBranches.map((entry) => entry.branch)).toEqual(["a", "b", "c"]);
+  });
+
+  test("a converted branch's record is forgotten, and kept through a reload of the file", () => {
+    storage.writeSources({
+      subscriptions: [],
+      trackedPrs: [],
+      convertedBranches: [
+        { repo: "acme/api", branch: "a", number: "12", convertedAt: "2026-12-10T09:00:00.000Z", addedTo: "trackedPrs" },
+        { repo: "acme/api", branch: "bad", number: "x" },
+      ],
+    });
+    expect(storage.readSources().convertedBranches).toEqual([
+      { repo: "acme/api", branch: "a", number: "12", convertedAt: "2026-12-10T09:00:00.000Z", addedTo: "trackedPrs" },
+    ]);
+    expect(storage.dropConvertedBranch("acme/api", "a")).toMatchObject({ number: "12" });
+    expect(storage.dropConvertedBranch("acme/api", "a")).toBeNull();
+    expect(storage.readSources()).not.toHaveProperty("convertedBranches");
+  });
 });

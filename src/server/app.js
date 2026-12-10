@@ -48,6 +48,7 @@ const { registerViewPrsSourcesRoutes } = require("./routes/view-prs-sources-rout
 const { registerViewPrsLocalBranchesRoutes } = require("./routes/view-prs-local-branches-routes");
 const { createViewPrsLocalBranches } = require("./helpers/view-prs-local-branches");
 const { createViewPrsLocalCheckout } = require("./helpers/view-prs-local-checkout");
+const { createTrackedBranchGithub, addNoteToOtherNotes, removeNoteFromOtherNotes } = require("./helpers/view-prs-tracked-branch-prs");
 const { createViewPrsLocalOpen } = require("./helpers/view-prs-local-open");
 const {
   isViewPrsFixtureRow,
@@ -1430,6 +1431,26 @@ const verifyGithubPr = async ({ repo, number, host = "" }) => {
     throw new Error(reason || describeFailure(failure), { cause: failure });
   }
 };
+
+// A GraphQL query to GitHub for a repo (on its GitHub Enterprise host, if
+// it's on one): the response's data. Tracked branches' PRs ask with it.
+const runRepoGraphql = async ({ repo, query, variables = {} }) => {
+  if (!isRepoSlug(toTrimmedString(repo))) throw new Error(`Invalid repo: ${repo}`);
+  const fields = Object.entries(variables)
+    .map(([key, value]) => `-f ${shellQuoteSingle(`${key}=${value}`)}`)
+    .join(" ");
+  const result = await callRunViewPrsBashCommand(
+    ["-lc", `gh api graphql -f ${shellQuoteSingle(`query=${query}`)} ${fields}`],
+    1024 * 1024,
+    { timeoutMs: 30000, env: getRepoGhEnv(repo) },
+  );
+  const stdout = String(result?.stdout || "");
+  const parsed = JSON.parse(stdout.slice(Math.max(0, stdout.indexOf("{"))));
+  return parsed?.data || null;
+};
+const trackedBranchGithub = createTrackedBranchGithub({
+  runGraphql: (...args) => (module.exports.runRepoGraphql || runRepoGraphql)(...args),
+});
 
 const fetchGithubPrLabels = async ({ repo, prNumber }) => {
   const safeRepo = toTrimmedString(repo);
@@ -2948,6 +2969,42 @@ const runViewPrsAutoRefresh = async ({
 const callRunViewPrsAutoRefresh = (...args) =>
   (module.exports.runViewPrsAutoRefresh || runViewPrsAutoRefresh)(...args);
 
+// A PR a tracked branch became, fetched so its row shows now rather than
+// at the next run - waiting out a run of its repo already in progress (a
+// few tries), as adding a PR by URL does.
+const refreshConvertedPrRow = async ({ repo, number }, { tries = 20, delayMs = 3000 } = {}) => {
+  for (let attempt = 0; attempt < tries; attempt += 1) {
+    const result = await callRunViewPrsAutoRefresh({
+      reposOverride: [repo],
+      prNumbersByRepo: { [repo]: [String(number)] },
+      skipCooldownChecks: true,
+      progressKind: "addPr",
+      progressOrigin: "you",
+    });
+    if (!(result?.skipped && result.skipReason === "already-in-progress")) {
+      if (!result?.skipped) callEmitDataChanged();
+      return result;
+    }
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+  }
+  return null;
+};
+
+// A converted branch's note into its PR's Other notes - or, remove (the
+// conversion's Undo), out again while it's still as it was put. Kept by
+// the PR's key, so it's there when the row arrives.
+const carryBranchNoteToPr = async ({ repo, number, note, remove = false }) => {
+  const key = buildPrEntryKey(repo, number);
+  updateViewPrsUserState((userState) => {
+    const notesByPrNumber = userState.notesByPrNumber || {};
+    const previous = notesByPrNumber[key] || {};
+    const otherNotes = remove ? removeNoteFromOtherNotes(previous.otherNotes, note) : addNoteToOtherNotes(previous.otherNotes, note);
+    if (otherNotes === String(previous.otherNotes || "")) return userState;
+    userState.notesByPrNumber = { ...notesByPrNumber, [key]: normalizeNotes({ ...previous, otherNotes }) };
+    return userState;
+  });
+};
+
 // Cheap "did anything change" poll: lists PRs and compares updatedAt against
 // the cache, without fetching details/diffs. Runs far more often than the
 // full fetch above. Open/draft changes trigger an immediate targeted full
@@ -4205,6 +4262,9 @@ const createViewPrsApp = ({ production = isProductionEnv } = {}) => {
     sourcesStorage: viewPrsSourcesStorage,
     seedSubscriptionRepos,
     emitDataChanged: callEmitDataChanged,
+    trackedBranchGithub,
+    refreshPrRow: refreshConvertedPrRow,
+    carryNoteToPr: carryBranchNoteToPr,
   });
 
   registerViewPrsPrRoutes({
@@ -4360,6 +4420,7 @@ module.exports = {
   initializeScheduler,
   // Overridable by tests (see the sources routes' registration).
   verifyGithubPr,
+  runRepoGraphql,
   runViewPrsAutoRefresh,
   runViewPrsQuickCheck,
   runViewPrsMergedQueueDrain,

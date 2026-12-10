@@ -55,17 +55,26 @@ export const describeBranchWhere = (status: TrackedBranchStatus | undefined, has
 // The row's status chips, most pressing first: uncommitted changes,
 // conflicts, what isn't pushed, behind its upstream, an upstream gone, and
 // ahead/behind its base; a PR that has opened for it.
-export const describeBranchChips = (status: TrackedBranchStatus | undefined, changes?: TrackedBranchChanges | null): BranchChip[] => {
+export const describeBranchChips = (
+  status: TrackedBranchStatus | undefined,
+  changes?: TrackedBranchChanges | null,
+  entry?: PrTrackedBranch,
+): BranchChip[] => {
   if (!status?.found) return [];
   const chips: BranchChip[] = [];
   if (status.pr) {
+    const { number, done, merged } = status.pr;
     chips.push({
       key: 'pr',
-      text: `PR #${status.pr.number}${status.pr.done ? ' done' : ' opened'}`,
-      tone: status.pr.done ? 'muted' : 'success',
-      hint: status.pr.done
-        ? `PR #${status.pr.number} for this branch is merged or closed - untrack it when you're done with it`
-        : `PR #${status.pr.number} is open for this branch - it's in the PR sections now`,
+      text: `PR #${number} ${merged ? 'merged' : done ? 'closed' : 'open'}`,
+      tone: done ? 'muted' : 'success',
+      hint: merged
+        ? `PR #${number} for this branch is merged - untrack it when you're done with it`
+        : done
+          ? `PR #${number} for this branch was closed without merging - a new PR from it becomes that PR`
+          : entry?.prDismissed === String(number)
+            ? `PR #${number} is open for this branch, which you kept as a tracked branch too (Undo) - it's in the PR sections as well`
+            : `PR #${number} is open for this branch - it becomes that PR once the dashboard next checks`,
     });
   }
   if (status.rebasing) chips.push({ key: 'rebasing', text: 'Rebasing', tone: 'attention', hint: 'Its worktree is mid-rebase (stopped on a conflict, or at an edit)' });

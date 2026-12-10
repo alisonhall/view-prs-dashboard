@@ -3,6 +3,7 @@ const path = require("path");
 const { checkCheckoutSettings, checkOpenWithSettings } = require("../storage/view-prs-local-repos-storage");
 const { isForkPr } = require("../helpers/view-prs-local-branches");
 const { planCheckout } = require("../helpers/view-prs-local-checkout");
+const { toPlanRows, planGithubQuestions, planTrackedBranchSync } = require("../helpers/view-prs-tracked-branch-prs");
 
 // This computer's clones of the repos (Settings › Local clones) and what
 // they have of each PR's branch (view-prs-local-branches.js).
@@ -52,6 +53,15 @@ const registerViewPrsLocalBranchesRoutes = ({
   sourcesStorage = null,
   seedSubscriptionRepos = () => null,
   emitDataChanged = () => {},
+  // Tracked branches' PRs (view-prs-tracked-branch-prs.js): GitHub, asked
+  // what the rows can't tell ({ ask(questions), forget(repo) }); a PR's
+  // row fetched once the conversion has put it in view ({ repo, number });
+  // and a converted branch's note added to its PR's notes, or taken out
+  // again ({ repo, number, note, remove? }).
+  trackedBranchGithub = null,
+  refreshPrRow = async () => {},
+  carryNoteToPr = async () => {},
+  console: logger = console,
 }) => {
   // The branches tracked without a PR: [{ repo, branch, base?, note? }].
   const listTrackedBranches = () => {
@@ -80,6 +90,7 @@ const registerViewPrsLocalBranchesRoutes = ({
           headOid: String(data.headOid || ""),
           // Merged or closed: nothing to check out.
           done: Boolean(data.mergedAt || data.closedAt),
+          merged: Boolean(data.mergedAt),
           crossRepository: data.crossRepository === true,
           commitOids: commits.map((commit) => String(commit?.oid || "")).filter(Boolean),
         };
@@ -579,6 +590,103 @@ const registerViewPrsLocalBranchesRoutes = ({
       const removed = sourcesStorage.removeTrackedBranch(repo, branch);
       res.json({ ok: true, removed: Boolean(removed), sources: readSourcesForResponse() });
       if (removed) emitDataChanged();
+    } catch (error) {
+      changeError(res, error);
+    }
+  });
+
+  // Tracked branches whose PR has opened become that PR, and converted
+  // ones whose PR was closed without merging (the branch still on GitHub)
+  // are tracked again; a converted branch whose PR merged, or was closed
+  // with its branch deleted, is forgotten. One at a time.
+  let syncing = Promise.resolve();
+  const syncTrackedBranchPrs = async () => {
+    const sources = sourcesStorage.readSources();
+    const trackedBranches = sources?.trackedBranches || [];
+    const convertedBranches = sources?.convertedBranches || [];
+    const changes = { converted: [], trackedAgain: [], dropped: [] };
+    if (trackedBranches.length === 0 && convertedBranches.length === 0) return changes;
+    const localRepos = localReposStorage.loadLocalRepos();
+    const allRows = readViewPrsRows();
+    const prs = listPrs(localRepos);
+    const statuses = await localBranches.getTrackedBranches({ localRepos, branches: trackedBranches, prs });
+    const rows = toPlanRows(allRows);
+    const questions = planGithubQuestions({ trackedBranches, convertedBranches, rows, statuses });
+    const github = trackedBranchGithub && Object.keys(questions).length > 0 ? await trackedBranchGithub.ask(questions) : {};
+    const plan = planTrackedBranchSync({ trackedBranches, convertedBranches, rows, statuses, github });
+
+    for (const item of plan.convert) {
+      const result = sourcesStorage.convertTrackedBranch(item);
+      if (!result) continue;
+      changes.converted.push({ ...item, note: result.record.note || "", addedTo: result.addedTo });
+      trackedBranchGithub?.forget(item.repo);
+      if (result.record.note) {
+        await carryNoteToPr({ repo: item.repo, number: item.number, note: result.record.note }).catch((error) =>
+          logger.warn?.(`[view-prs] adding ${item.branch}'s note to ${item.repo}#${item.number} failed: ${error?.message || error}`),
+        );
+      }
+      // Put in view by the conversion: fetched now, not at the next run.
+      if (result.addedTo || !rows.some((row) => row.repo === item.repo && row.number === item.number)) {
+        refreshPrRow({ repo: item.repo, number: item.number }).catch((error) =>
+          logger.warn?.(`[view-prs] fetching ${item.repo}#${item.number} failed: ${error?.message || error}`),
+        );
+      }
+    }
+    plan.trackAgain.forEach((item) => {
+      const entry = sourcesStorage.trackConvertedBranchAgain(item);
+      if (entry) changes.trackedAgain.push({ ...item, note: entry.note || "" });
+    });
+    plan.drop.forEach((item) => {
+      if (sourcesStorage.dropConvertedBranch(item.repo, item.branch)) changes.dropped.push(item);
+    });
+    return changes;
+  };
+
+  // Runs the sync (the page asks after each look at the clones): {
+  // converted: [{ repo, branch, number, note, addedTo }], trackedAgain:
+  // [{ repo, branch, number, note }], dropped: [{ ..., why }], sources }.
+  app.post(["/tracked-branches/sync", "/view-prs/tracked-branches/sync"], async (_req, res) => {
+    if (!sourcesStorage) {
+      res.json({ ok: true, converted: [], trackedAgain: [], dropped: [] });
+      return;
+    }
+    const run = syncing.then(syncTrackedBranchPrs, syncTrackedBranchPrs);
+    syncing = run.catch(() => {});
+    try {
+      const changes = await run;
+      const changed = changes.converted.length + changes.trackedAgain.length + changes.dropped.length > 0;
+      res.json({ ok: true, ...changes, ...(changed ? { sources: readSourcesForResponse() } : {}) });
+      if (changed) emitDataChanged();
+    } catch (error) {
+      sendInternalError({ res, error });
+    }
+  });
+
+  // { repo, branch } - a conversion's Undo: the branch tracked again as it
+  // was, its PR taken back out of view where the conversion put it (and
+  // its note out of the PR's notes), and not converted by that PR again:
+  // { trackedBranch, sources }.
+  app.post(["/tracked-branches/undo-conversion", "/view-prs/tracked-branches/undo-conversion"], async (req, res) => {
+    const repo = String(req.body?.repo || "").trim();
+    const branch = String(req.body?.branch || "").trim();
+    if (!sourcesStorage) {
+      res.status(500).json({ ok: false, error: "No sources file" });
+      return;
+    }
+    try {
+      const record = (sourcesStorage.readSources()?.convertedBranches || []).find((item) => item.repo === repo && item.branch === branch);
+      const entry = record ? sourcesStorage.trackConvertedBranchAgain({ repo, branch, dismiss: true }) : null;
+      if (!entry) {
+        res.status(404).json({ ok: false, error: `${branch} in ${repo} hasn't become a PR` });
+        return;
+      }
+      if (record.note) {
+        await carryNoteToPr({ repo, number: record.number, note: record.note, remove: true }).catch((error) =>
+          logger.warn?.(`[view-prs] taking ${branch}'s note out of ${repo}#${record.number} failed: ${error?.message || error}`),
+        );
+      }
+      res.json({ ok: true, trackedBranch: entry, sources: readSourcesForResponse() });
+      emitDataChanged();
     } catch (error) {
       changeError(res, error);
     }

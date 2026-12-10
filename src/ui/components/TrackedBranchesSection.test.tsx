@@ -169,6 +169,33 @@ describe('TrackedBranchesSection', () => {
     expect(posted.at(-1)).toEqual({ url: '/view-prs/tracked-branches', method: 'POST', body: { repo: 'acme/app', branch: 'wip', note: 'Half done', restore: true } });
   });
 
+  test('says which branches became their PR, with Undo, and which came back from a PR closed without merging; the pane let go of one converted', async () => {
+    const user = userEvent.setup();
+    const onClearSelection = jest.fn();
+    const clearBranchPrChanges = jest.fn();
+    render(
+      wrap(
+        <TrackedBranchesSection trackedBranches={TRACKED} isOpen onToggleSection={jest.fn()} selectedBranchKey="acme/app:feature/login" onClearSelection={onClearSelection} />,
+        local({
+          branches: STATUSES,
+          clearBranchPrChanges,
+          branchPrChanges: {
+            id: 1,
+            converted: [{ repo: 'acme/app', branch: 'feature/login', number: '12', note: 'Ask Sam' }],
+            trackedAgain: [{ repo: 'acme/app', branch: 'spike/cache', number: '9', note: 'Try Redis' }],
+          },
+        }),
+      ),
+    );
+    expect(screen.getByText('feature/login is PR #12 now, in the PR sections, its note in the PR’s Other notes.')).toBeInTheDocument();
+    expect(screen.getByText('PR #9 was closed without merging, so spike/cache is tracked again, with its note.')).toBeInTheDocument();
+    expect(onClearSelection).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(posted).toEqual([{ url: '/view-prs/tracked-branches/undo-conversion', method: 'POST', body: { repo: 'acme/app', branch: 'feature/login' } }]);
+    expect(screen.queryByText(/is PR #12 now/)).not.toBeInTheDocument();
+    expect(refresh).toHaveBeenCalled();
+  });
+
   test('Pull, after asking: the remote branch fetched and the branch fast-forwarded; only for one tracking a remote branch', async () => {
     const user = userEvent.setup();
     const confirm = jest.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);

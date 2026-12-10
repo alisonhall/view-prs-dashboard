@@ -22,11 +22,13 @@ let fetchAnswer: { status: number; body: Record<string, unknown> };
 let pullAnswer: { status: number; body: Record<string, unknown> };
 // Each PR's worktree's uncommitted changes, by its number.
 let changesFor: Record<string, unknown>;
+let syncAnswer: Record<string, unknown>;
 const fetchMock = jest.fn(async (url: string, _init?: RequestInit) => {
   if (url.startsWith('/view-prs/local-branches/changes?')) {
     const number = new URLSearchParams(url.split('?')[1]).get('number') || '';
     return { ok: true, status: 200, json: async () => ({ ok: true, changes: changesFor[number] ?? null }) };
   }
+  if (url === '/view-prs/tracked-branches/sync') return { ok: true, status: 200, json: async () => syncAnswer };
   if (url === '/view-prs/open-folder') return { ok: openAnswer.status < 400, status: openAnswer.status, json: async () => openAnswer.body };
   if (url === '/view-prs/local-branches/pull') {
     return { ok: pullAnswer.status < 400, status: pullAnswer.status, json: async () => pullAnswer.body };
@@ -49,6 +51,7 @@ beforeEach(() => {
   checkoutAnswer = { status: 200, body: { ok: true, branch: 'feature/z', worktreePath: 'D:/work/feature_z', how: 'git' } };
   fetchAnswer = { status: 200, body: { ok: true, remote: 'origin', ref: 'refs/heads/feature/e' } };
   changesFor = {};
+  syncAnswer = { ok: true, converted: [], trackedAgain: [], dropped: [] };
   pullAnswer = { status: 200, body: { ok: true, branch: 'feature/x', from: 'a', to: 'b', commits: 2 } };
   showError.mockClear();
   showWarning.mockClear();
@@ -64,6 +67,28 @@ const renderWith = (ui: React.ReactNode) =>
       <LocalBranchesProvider>{ui}</LocalBranchesProvider>
     </SnackbarContext.Provider>,
   );
+
+describe('tracked branches and their PRs', () => {
+  const Changes = () => {
+    const { branchPrChanges } = useLocalBranches();
+    return <p>{branchPrChanges ? `${branchPrChanges.id}: ${branchPrChanges.converted.map((item) => `${item.branch} #${item.number}`).join(', ')}` : 'none'}</p>;
+  };
+
+  test('after each look at the clones, asks the server to sync tracked branches with their PRs, and keeps what changed', async () => {
+    syncAnswer = { ok: true, converted: [{ repo: 'acme/app', branch: 'feature/x', number: '12' }], trackedAgain: [], dropped: [] };
+    renderWith(<Changes />);
+    expect(await screen.findByText('1: feature/x #12')).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith('/view-prs/tracked-branches/sync', expect.objectContaining({ method: 'POST' }));
+  });
+
+  test('nothing changed, or no clone saved: nothing kept, and no clone means no sync', async () => {
+    localRepos = {};
+    renderWith(<Changes />);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/view-prs/local-branches', expect.anything()));
+    expect(screen.getByText('none')).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalledWith('/view-prs/tracked-branches/sync', expect.anything());
+  });
+});
 
 describe('a PR’s local branch', () => {
   test('describes ahead and behind: up to date, a count either way, an estimate, or differing', () => {

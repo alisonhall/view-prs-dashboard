@@ -602,7 +602,7 @@ const createViewPrsLocalBranches = ({
 
   // localRepos: repo => folder. branches: [{ repo, branch, base? }]; prs as
   // getLocalBranches'. => { key (repo:branch) => describeBranch's, with pr:
-  // { number, done } once a PR is the branch's } - nothing for a repo with
+  // { number, done, merged? } once a PR is the branch's } - nothing for a repo with
   // no readable clone (the page says it isn't on this computer).
   const getTrackedBranches = async ({ localRepos, branches, prs = [] }) => {
     const wanted = (branches || []).filter((entry) => localRepos?.[entry.repo]);
@@ -617,7 +617,7 @@ const createViewPrsLocalBranches = ({
       const status = await describeBranch(clone, entry);
       if (!status.found) return status;
       const pr = findPrOfBranch(clone, entry.branch, prs.filter((item) => item.repo === entry.repo));
-      return pr ? { ...status, pr: { number: pr.number, done: Boolean(pr.done) } } : status;
+      return pr ? { ...status, pr: { number: pr.number, done: Boolean(pr.done), ...(pr.merged ? { merged: true } : {}) } } : status;
     });
     return Object.fromEntries(readable.map((entry, index) => [`${entry.repo}:${entry.branch}`, described[index]]));
   };
