@@ -1,7 +1,9 @@
 import {
+  baseChoices,
   describeBranchChips,
   describeBranchWhere,
   formatCommitAge,
+  githubCompareUrl,
   sortTrackedBranches,
   trackedBranchKey,
   trackedBranchMatches,
@@ -84,5 +86,24 @@ describe('tracked branches', () => {
     expect(formatCommitAge('now')).toBe('just now');
     expect(formatCommitAge('3d')).toBe('3d ago');
     expect(formatCommitAge('')).toBe('');
+  });
+});
+
+describe('Create PR and Change base', () => {
+  test("GitHub's compare page: slashes kept, anything a URL reads differently escaped", () => {
+    expect(githubCompareUrl('acme/app', 'main', 'spike/cache')).toBe('https://github.com/acme/app/compare/main...spike/cache?expand=1');
+    expect(githubCompareUrl('acme/app', 'release/1.0', 'fix#2')).toBe('https://github.com/acme/app/compare/release/1.0...fix%232?expand=1');
+  });
+
+  test("the bases offered: local and remote branches once each (without the remote's name), sorted, not the branch itself", () => {
+    const starts = [
+      { name: 'main' },
+      { name: 'spike/cache' },
+      { name: 'origin/main', remote: true },
+      { name: 'origin/develop', remote: true },
+      { name: 'upstream/release/1.0', remote: true },
+      { name: 'origin/HEAD', remote: true },
+    ];
+    expect(baseChoices(starts, 'spike/cache')).toEqual(['develop', 'main', 'release/1.0']);
   });
 });

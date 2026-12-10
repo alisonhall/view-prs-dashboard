@@ -166,3 +166,24 @@ export const sortTrackedBranches = (
     const at = (entry: PrTrackedBranch) => statuses[trackedBranchKey(entry.repo, entry.branch)]?.committedAt || '';
     return at(b).localeCompare(at(a)) || a.repo.localeCompare(b.repo) || a.branch.localeCompare(b.branch);
   });
+
+// GitHub's page for opening a PR from head into base (its compare view,
+// the form opened). Branch names keep their slashes; anything a URL would
+// read differently (#, ?, %, spaces) is escaped.
+export const githubCompareUrl = (repo: string, base: string, head: string) => {
+  const part = (name: string) => name.split('/').map(encodeURIComponent).join('/');
+  return `https://github.com/${repo}/compare/${part(base)}...${part(head)}?expand=1`;
+};
+
+// The names a tracked branch can be compared with: the clone's local
+// branches and its remote ones (without the remote's name: a base is
+// compared with the remote's copy), each once, sorted - leaving out the
+// branch itself.
+export const baseChoices = (starts: ReadonlyArray<{ name: string; remote?: boolean }>, branch: string): string[] => {
+  const names = new Set<string>();
+  starts.forEach((item) => {
+    const name = item.remote ? item.name.slice(item.name.indexOf('/') + 1) : item.name;
+    if (name && name !== branch && name !== 'HEAD') names.add(name);
+  });
+  return [...names].sort((a, b) => a.localeCompare(b));
+};

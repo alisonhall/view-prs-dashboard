@@ -19,9 +19,30 @@ const fetchMock = jest.fn(async (url: string, init?: RequestInit) => {
     posted.push({ url, body: JSON.parse(String(init.body || '{}')) });
     if (url.endsWith('/tracked-branches/fetch')) return { ok: true, status: 200, json: async () => ({ ok: true, ahead: 0, behind: 2 }) };
     if (url.endsWith('/tracked-branches/pull')) return { ok: true, status: 200, json: async () => ({ ok: true, commits: 2 }) };
+    if (url.endsWith('/tracked-branches/checkout')) {
+      return { ok: true, status: 200, json: async () => ({ ok: true, branch: 'spike/cache', worktreePath: 'D:/code/app-spike_cache', mode: 'worktree' }) };
+    }
     return { ok: true, status: 200, json: async () => ({ ok: true }) };
   }
   if (init?.method === 'DELETE') return { ok: true, status: 200, json: async () => ({ ok: true }) };
+  if (init?.method === 'PATCH') {
+    posted.push({ url: `PATCH ${url}`, body: JSON.parse(String(init.body || '{}')) });
+    return { ok: true, status: 200, json: async () => ({ ok: true }) };
+  }
+  if (url.startsWith('/view-prs/local-repos/branches?')) {
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        ok: true,
+        starts: [
+          { ref: 'refs/heads/main', name: 'main' },
+          { ref: 'refs/heads/spike/cache', name: 'spike/cache' },
+          { ref: 'refs/remotes/origin/develop', name: 'origin/develop', remote: true },
+        ],
+      }),
+    };
+  }
   if (url.startsWith('/view-prs/tracked-branches/commits?')) {
     return { ok: commitsAnswer.status < 400, status: commitsAnswer.status, json: async () => commitsAnswer.body };
   }
@@ -285,5 +306,76 @@ describe('BranchDetailPane', () => {
     );
     await waitFor(() => expect(document.querySelector('tr.tracked-branch-row')).toHaveAttribute('aria-current', 'true'));
     expect(screen.getByRole('button', { name: 'spike/cache' })).toHaveAttribute('aria-pressed', 'true');
+  });
+  test('Create PR opens GitHub\'s compare page once it\'s pushed; before, it says to push it first', async () => {
+    const pushed = { ...STATUS, upstream: { remote: 'origin', branch: 'spike/cache', ahead: 0, behind: 0 }, pushed: true, unpushed: 0 };
+    const { unmount } = render(wrap(<BranchDetailPane entry={ENTRY} mode="docked" onClose={jest.fn()} />, local({ branches: { 'acme/app:spike/cache': pushed } })));
+    expect(await screen.findByRole('link', { name: 'Create PR' })).toHaveAttribute('href', 'https://github.com/acme/app/compare/main...spike/cache?expand=1');
+    unmount();
+    render(wrap(<BranchDetailPane entry={ENTRY} mode="docked" onClose={jest.fn()} />));
+    expect(screen.getByRole('button', { name: 'Create PR' })).toBeDisabled();
+    expect(screen.queryByRole('link', { name: 'Create PR' })).not.toBeInTheDocument();
+  });
+
+  test('Explorer beside Open in editor and Terminal, named for the computer', () => {
+    render(wrap(<BranchDetailPane entry={ENTRY} mode="docked" onClose={jest.fn()} />, local({ platform: 'darwin' })));
+    expect(screen.getByRole('button', { name: 'Show in Finder' })).toHaveTextContent('Finder');
+  });
+
+  test('Check out, for a branch not checked out: a new worktree or the clone switched, then says where', async () => {
+    const user = userEvent.setup();
+    const notOut = { ...STATUS, worktreePath: '' };
+    render(wrap(<BranchDetailPane entry={ENTRY} mode="docked" onClose={jest.fn()} />, local({ branches: { 'acme/app:spike/cache': notOut } })));
+    expect(screen.queryByRole('button', { name: 'Open in editor' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Check out' }));
+    const form = screen.getByRole('form', { name: 'Check out spike/cache' });
+    expect(form).toHaveTextContent('A new worktree: ../app-spike_cache');
+    await user.click(within(form).getByRole('radio', { name: /Switch the clone/ }));
+    await user.click(within(form).getByRole('button', { name: 'Check out' }));
+    await waitFor(() => expect(posted).toContainEqual({ url: '/view-prs/tracked-branches/checkout', body: { repo: 'acme/app', branch: 'spike/cache', mode: 'switch' } }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Checked out spike/cache in app-spike_cache.');
+    expect(screen.queryByRole('form', { name: 'Check out spike/cache' })).not.toBeInTheDocument();
+  });
+
+  test("Change base: the clone's branches (remote ones without the remote), or the default branch", async () => {
+    const user = userEvent.setup();
+    const value = local({ repos: { 'acme/app': { path: 'D:/code/app', ok: true, defaultBranch: 'main' } } });
+    render(wrap(<BranchDetailPane entry={ENTRY} mode="docked" onClose={jest.fn()} />, value));
+    await user.click(screen.getByRole('button', { name: 'Change base' }));
+    const select = screen.getByRole('combobox', { name: 'Compare spike/cache with' });
+    await waitFor(() => expect(within(select).getAllByRole('option').map((option) => option.textContent)).toEqual(['main (the default branch)', 'develop']));
+    const form = screen.getByRole('form', { name: "Change spike/cache's base" });
+    expect(within(form).getByRole('button', { name: 'Save' })).toBeDisabled();
+    await user.selectOptions(select, 'develop');
+    await user.click(within(form).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(posted).toContainEqual({ url: 'PATCH /view-prs/tracked-branches', body: { repo: 'acme/app', branch: 'spike/cache', base: 'develop' } }));
+    expect(value.refresh).toHaveBeenCalled();
+    expect(await screen.findByRole('status')).toHaveTextContent('spike/cache is now compared with develop.');
+  });
+
+  test('Escape in a form closes the form, not the pane', async () => {
+    const user = userEvent.setup();
+    const onClearSelection = jest.fn();
+    const notOut = { ...STATUS, worktreePath: '' };
+    render(wrap(<BranchDetailPane entry={ENTRY} mode="docked" onClose={jest.fn()} onClearSelection={onClearSelection} />, local({ branches: { 'acme/app:spike/cache': notOut } })));
+    await user.click(screen.getByRole('button', { name: 'Check out' }));
+    const form = screen.getByRole('form', { name: 'Check out spike/cache' });
+    await user.click(within(form).getByRole('radio', { name: /A new worktree/ }));
+    within(form).getByRole('button', { name: 'Cancel' }).focus();
+    // The first Escape closes the hint the click left open.
+    await user.keyboard('{Escape}{Escape}');
+    expect(screen.queryByRole('form', { name: 'Check out spike/cache' })).not.toBeInTheDocument();
+    expect(onClearSelection).not.toHaveBeenCalled();
+  });
+
+  test('Change base: a base that names the default branch shows as the default branch, once', async () => {
+    const user = userEvent.setup();
+    const value = local({ repos: { 'acme/app': { path: 'D:/code/app', ok: true, defaultBranch: 'main' } } });
+    render(wrap(<BranchDetailPane entry={{ ...ENTRY, base: 'main' }} mode="docked" onClose={jest.fn()} />, value));
+    await user.click(screen.getByRole('button', { name: 'Change base' }));
+    const select = screen.getByRole('combobox', { name: 'Compare spike/cache with' });
+    await waitFor(() => expect(within(select).getAllByRole('option').map((option) => option.textContent)).toEqual(['main (the default branch)', 'develop']));
+    expect(select).toHaveValue('');
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
   });
 });

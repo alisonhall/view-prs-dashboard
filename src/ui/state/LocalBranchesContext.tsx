@@ -8,6 +8,8 @@ export interface LocalRepoStatus {
   error?: string;
   branchCount?: number;
   worktreeCount?: number;
+  // The repo's default branch, as the clone has it.
+  defaultBranch?: string;
   // How Check out makes a PR's worktree; plain git without.
   checkout?: LocalRepoCheckout;
   // How New branch (Tracked Branches) last made one: "switch" the clone's

@@ -21,7 +21,7 @@ const registerViewPrsLocalBranchesRoutes = ({
   // Finder by it, and says what Terminal opens.
   platform = process.platform,
   // view-prs-local-checkout.js's checkOut, fetchPr, pullPr, pullBranch,
-  // fetchBranch, createBranch, checkCommands, listCleanup, removeCleanup and restoreCleanup.
+  // fetchBranch, createBranch, checkOutBranch, checkCommands, listCleanup, removeCleanup and restoreCleanup.
   checkOut,
   fetchPr,
   pullPr,
@@ -33,6 +33,9 @@ const registerViewPrsLocalBranchesRoutes = ({
   },
   createBranch = async () => {
     throw Object.assign(new Error("New branch isn't available"), { status: 501 });
+  },
+  checkOutBranch = async () => {
+    throw Object.assign(new Error("Check out isn't available"), { status: 501 });
   },
   checkCommands,
   listCleanup,
@@ -677,6 +680,34 @@ const registerViewPrsLocalBranchesRoutes = ({
         made.warning = [made.warning, `It was made, but couldn't be tracked: ${error.message}`].filter(Boolean).join(". ");
       }
       res.json({ ok: true, ...made, trackedBranch });
+    } catch (error) {
+      if (!sendCheckoutError(res, error)) sendInternalError({ res, error });
+    }
+  });
+
+  // { repo, branch, mode? } - Check out a tracked branch that isn't checked
+  // out: in a new worktree or (mode "switch") the clone's own folder
+  // (view-prs-local-checkout.js' checkOutBranch); the mode kept as the
+  // repo's next, as New branch's: { branch, worktreePath, mode, already?,
+  // warning?, output }. Tracked branches only.
+  app.post(["/tracked-branches/checkout", "/view-prs/tracked-branches/checkout"], async (req, res) => {
+    const repo = String(req.body?.repo || "").trim();
+    const branch = String(req.body?.branch || "").trim();
+    const mode = req.body?.mode === "switch" ? "switch" : "worktree";
+    try {
+      const entry = localReposStorage.loadLocalRepoEntries()[repo];
+      if (!entry) {
+        res.status(404).json({ ok: false, error: `No clone of ${repo} saved (Settings › Local clones)` });
+        return;
+      }
+      const tracked = sourcesStorage && (readSourcesForResponse().trackedBranches || []).some((item) => item?.repo === repo && item?.branch === branch);
+      if (!tracked) {
+        res.status(404).json({ ok: false, error: `${branch} in ${repo} isn't tracked` });
+        return;
+      }
+      const result = await checkOutBranch({ repo, cloneFolder: entry.path, settings: entry.checkout || null, branch, mode });
+      if (!result.already) localReposStorage.setLocalRepoNewBranch(repo, mode);
+      res.json({ ok: true, ...result });
     } catch (error) {
       if (!sendCheckoutError(res, error)) sendInternalError({ res, error });
     }
