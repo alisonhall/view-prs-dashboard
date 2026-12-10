@@ -28,7 +28,7 @@ import { Button, IconButton } from './ui/Button';
 import { Tooltip } from './ui/Tooltip';
 import { TrackBranchPicker, useBranchCandidates, useReadableCloneRepos } from './TrackBranchPicker';
 import { NewBranchForm, OpenFolderButtons, describeNewBranch } from './NewBranchForm';
-import { useLocalBranches } from '../state/LocalBranchesContext';
+import { useLocalBranches, type BranchPrChange } from '../state/LocalBranchesContext';
 import { useTrackedBranchActions } from '../state/useTrackedBranchActions';
 import { useSnackbar } from '../state/SnackbarContext';
 import { useSearchTerms } from '../state/SearchTermsContext';
@@ -137,7 +137,7 @@ export function TrackedBranchesSection({
   onShownChange,
   onClearSelection,
 }: TrackedBranchesSectionProps) {
-  const { repos, branches: statuses, refresh } = useLocalBranches();
+  const { repos, branches: statuses, refresh, branchPrChanges, clearBranchPrChanges } = useLocalBranches();
   const { showError } = useSnackbar();
   const searchTerms = useSearchTerms();
   const repoFilter = useContext(RowFilterSelectionContext)?.checkedByListId?.['repo-list'];
@@ -160,6 +160,38 @@ export function TrackedBranchesSection({
     const timer = window.setTimeout(() => setUntracked(null), UNDO_MS);
     return () => window.clearTimeout(timer);
   }, [untracked]);
+  // Branches that just became their PR, or came back from a PR closed
+  // without merging: said here for a while, with Undo for a conversion.
+  // One shown in the pane that became a PR is closed there.
+  const [undoneKeys, setUndoneKeys] = useState<string[]>([]);
+  useEffect(() => {
+    if (!branchPrChanges) return undefined;
+    setUndoneKeys([]);
+    if (selectedBranchKey && branchPrChanges.converted.some((item) => trackedBranchKey(item.repo, item.branch) === selectedBranchKey)) {
+      onClearSelection?.();
+    }
+    const timer = window.setTimeout(clearBranchPrChanges, UNDO_MS * 2);
+    return () => window.clearTimeout(timer);
+    // Only for a new sync's changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [branchPrChanges?.id]);
+  const undoConversion = async (item: BranchPrChange) => {
+    const key = trackedBranchKey(item.repo, item.branch);
+    setUndoneKeys((previous) => [...previous, key]);
+    try {
+      const { response, result } = await postJson<{ ok?: boolean; error?: string }>('/view-prs/tracked-branches/undo-conversion', {
+        repo: item.repo,
+        branch: item.branch,
+      });
+      if (!response.ok || result.ok === false) {
+        setUndoneKeys((previous) => previous.filter((value) => value !== key));
+        showError(`Couldn't track ${item.branch} again`, result.error || `HTTP ${response.status}`);
+      } else refresh();
+    } catch (error) {
+      setUndoneKeys((previous) => previous.filter((value) => value !== key));
+      showError(`Couldn't track ${item.branch} again`, error instanceof Error ? error.message : String(error));
+    }
+  };
   const sectionIcon = icon ?? BUILT_IN_SECTION_LOOKS[TRACKED_BRANCHES_SECTION_KEY];
 
   const shown = useMemo(
@@ -334,6 +366,24 @@ export function TrackedBranchesSection({
             {notice.repo && notice.folder && <OpenFolderButtons repo={notice.repo} folder={notice.folder} />}
           </p>
         )}
+        {branchPrChanges?.converted
+          .filter((item) => !undoneKeys.includes(trackedBranchKey(item.repo, item.branch)))
+          .map((item) => (
+            <p key={`converted-${item.repo}:${item.branch}`} className="tracked-branches-undo" role="status">
+              <span>
+                {item.branch} is PR #{item.number} now, in the PR sections
+                {item.note ? ', its note in the PR’s Other notes' : ''}.
+              </span>
+              <Button onClick={() => void undoConversion(item)}>Undo</Button>
+            </p>
+          ))}
+        {branchPrChanges?.trackedAgain.map((item) => (
+          <p key={`again-${item.repo}:${item.branch}`} className="tracked-branches-notice" role="status">
+            <span>
+              PR #{item.number} was closed without merging, so {item.branch} is tracked again{item.note ? ', with its note' : ''}.
+            </span>
+          </p>
+        ))}
         {untracked && (
           <p className="tracked-branches-undo" role="status">
             <span>
@@ -403,7 +453,7 @@ export function TrackedBranchesSection({
                 const status = statuses[key];
                 const hasClone = Boolean(repos[entry.repo]);
                 const where = describeBranchWhere(status, hasClone);
-                const chips = describeBranchChips(status, changes[key]);
+                const chips = describeBranchChips(status, changes[key], entry);
                 const folder = status?.worktreePath || '';
                 const age = formatCommitAge(formatShortAge(status?.committedAt, now));
                 const note = noteOf(entry);

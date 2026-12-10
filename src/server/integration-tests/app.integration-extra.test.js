@@ -1100,6 +1100,65 @@ describe("integration behavior", () => {
       }
     });
 
+    test("a tracked branch becomes its PR once it opens, comes back when the PR is closed without merging, and Undo keeps it a branch", async () => {
+      const storage = appModule.viewPrsSourcesStorage;
+      const { sourcesFile } = storage;
+      const openRow = { prNumber: "5", repo: "owner/repo", section: "open", data: { number: "5", sourceBranch: "feature", headOid: oids.head } };
+      const graphqlCalls = [];
+      appModule.runRepoGraphql = async ({ repo, variables }) => {
+        graphqlCalls.push({ repo, variables });
+        return { repository: { b0: { associatedPullRequests: { nodes: [] } } } };
+      };
+      writeViewPrsUserState();
+      try {
+        await request.put("/view-prs/local-repos").send({ repo: "owner/repo", path: clone });
+        storage.writeSources({
+          // Not "recent": owner/repo is the placeholder repo, never fetched in full.
+          subscriptions: [{ repo: "owner/repo", mode: "numbers", numbers: ["5"] }],
+          trackedPrs: [],
+          trackedBranches: [{ repo: "owner/repo", branch: "feature", note: "Try this", addedAt: "2026-11-01T00:00:00.000Z" }],
+        });
+        writeViewPrsData({ byPrNumber: { 5: openRow }, lastRun: null });
+
+        const converted = await request.post("/view-prs/tracked-branches/sync").send({});
+        expect(converted.body).toMatchObject({
+          ok: true,
+          converted: [{ repo: "owner/repo", branch: "feature", number: "5", note: "Try this", addedTo: "" }],
+          trackedAgain: [],
+          dropped: [],
+        });
+        expect(converted.body.sources).not.toHaveProperty("trackedBranches");
+        expect(converted.body.sources.convertedBranches).toEqual([expect.objectContaining({ branch: "feature", number: "5" })]);
+        // Its note in the PR's notes; nothing asked of GitHub, the row said it.
+        expect(JSON.parse(fs.readFileSync(viewPrsUserStateFile, "utf8")).notesByPrNumber["owner/repo#5"].otherNotes).toBe("Try this");
+        expect(graphqlCalls).toEqual([]);
+        expect((await request.post("/view-prs/tracked-branches/sync").send({})).body).toEqual({ ok: true, converted: [], trackedAgain: [], dropped: [] });
+
+        // Closed without merging, the branch still on GitHub: tracked again as it was.
+        writeViewPrsData({ byPrNumber: { 5: { ...openRow, section: "closed", data: { ...openRow.data, closedAt: "2026-12-01T00:00:00Z" } } }, lastRun: null });
+        const back = await request.post("/view-prs/tracked-branches/sync").send({});
+        expect(back.body).toMatchObject({ trackedAgain: [{ repo: "owner/repo", branch: "feature", number: "5", note: "Try this" }] });
+        expect(graphqlCalls.map((call) => call.variables)).toEqual([{ owner: "owner", name: "repo", b0: "refs/heads/feature" }]);
+        expect(back.body.sources.trackedBranches).toEqual([{ repo: "owner/repo", branch: "feature", note: "Try this", addedAt: "2026-11-01T00:00:00.000Z" }]);
+        expect(back.body.sources).not.toHaveProperty("convertedBranches");
+
+        // Reopened: a PR again. Undo: a branch again, and that PR doesn't convert it.
+        writeViewPrsData({ byPrNumber: { 5: openRow }, lastRun: null });
+        expect((await request.post("/view-prs/tracked-branches/sync").send({})).body.converted).toHaveLength(1);
+        const undone = await request.post("/view-prs/tracked-branches/undo-conversion").send({ repo: "owner/repo", branch: "feature" });
+        expect(undone.body).toMatchObject({ ok: true, trackedBranch: { branch: "feature", note: "Try this", prDismissed: "5" } });
+        expect(JSON.parse(fs.readFileSync(viewPrsUserStateFile, "utf8")).notesByPrNumber["owner/repo#5"].otherNotes).toBe("");
+        expect((await request.post("/view-prs/tracked-branches/sync").send({})).body.converted).toEqual([]);
+        expect((await request.post("/view-prs/tracked-branches/undo-conversion").send({ repo: "owner/repo", branch: "feature" })).status).toBe(404);
+        // Shown with its PR's chip meanwhile.
+        expect((await request.get("/view-prs/local-branches")).body.branches["owner/repo:feature"].pr).toEqual({ number: "5", done: false });
+      } finally {
+        delete appModule.runRepoGraphql;
+        fs.rmSync(sourcesFile, { force: true });
+        fs.rmSync(`${sourcesFile}.seeded`, { force: true });
+      }
+    });
+
     test("Uncommitted changes: the PR's worktree's, a merged PR's too; not known, or without a clone, is refused", async () => {
       expect((await request.get("/view-prs/local-branches/changes?repo=owner/repo&number=5")).status).toBe(404);
       await request.put("/view-prs/local-repos").send({ repo: "owner/repo", path: clone });

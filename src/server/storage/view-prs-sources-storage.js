@@ -11,6 +11,13 @@ const { writeFileReplacingSync } = require("../helpers/file-io-helpers");
 //   addedAt? }: base overrides the repo's default branch as what it's
 //   compared with. They don't change which PRs are fetched; their status
 //   is read from this computer's clone (view-prs-local-branches.js).
+//   prDismissed: the number of an open PR it was taken back from (the
+//   conversion's Undo), so that PR doesn't turn it into a PR again.
+// - convertedBranches: tracked branches that became their PR - { repo,
+//   branch, number, base?, note?, addedAt?, convertedAt, addedTo? } - so
+//   one whose PR is closed without merging can be tracked again as it was
+//   (view-prs-tracked-branch-prs.js). addedTo says where the conversion
+//   put the PR to keep it in view ("trackedPrs" or "numbers"), for Undo.
 // Rows are still keyed by repo and number in the data file; this says
 // which repos and PRs the background updates fetch. Only the server writes
 // it, whole (writeFileReplacingSync). A file that doesn't exist yet is
@@ -23,6 +30,7 @@ const { writeFileReplacingSync } = require("../helpers/file-io-helpers");
 
 const SOURCES_VERSION = 1;
 const SUBSCRIPTION_MODES = new Set(["recent", "numbers"]);
+const CONVERSION_ADDED_TO = new Set(["trackedPrs", "numbers"]);
 const HOSTNAME_PATTERN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/i;
 
 const toTrimmed = (value) => (value === null || value === undefined ? "" : String(value).trim());
@@ -109,12 +117,38 @@ const createViewPrsSourcesStorage = ({ fs, sourcesFile, isRepoSlug, console: log
       seenBranches.add(key);
       const base = toTrimmed(entry?.base);
       const note = typeof entry?.note === "string" ? entry.note.slice(0, MAX_NOTE_LENGTH) : "";
+      const prDismissed = toTrimmed(entry?.prDismissed);
       trackedBranches.push({
         repo,
         branch,
         ...(base && isBranchName(base) ? { base } : {}),
         ...(note.trim() ? { note } : {}),
         ...(toTrimmed(entry?.addedAt) ? { addedAt: toTrimmed(entry.addedAt) } : {}),
+        ...(/^\d+$/.test(prDismissed) ? { prDismissed } : {}),
+      });
+    });
+
+    const convertedBranches = [];
+    const seenConverted = new Set();
+    (Array.isArray(source.convertedBranches) ? source.convertedBranches : []).forEach((entry) => {
+      const repo = toTrimmed(entry?.repo);
+      const branch = toTrimmed(entry?.branch);
+      const number = toTrimmed(entry?.number);
+      const key = trackedBranchKey(repo, branch);
+      if (!isRepoSlug(repo) || !isBranchName(branch) || !/^\d+$/.test(number) || seenConverted.has(key)) return;
+      seenConverted.add(key);
+      const base = toTrimmed(entry?.base);
+      const note = typeof entry?.note === "string" ? entry.note.slice(0, MAX_NOTE_LENGTH) : "";
+      const addedTo = CONVERSION_ADDED_TO.has(entry?.addedTo) ? entry.addedTo : "";
+      convertedBranches.push({
+        repo,
+        branch,
+        number,
+        ...(base && isBranchName(base) ? { base } : {}),
+        ...(note.trim() ? { note } : {}),
+        ...(toTrimmed(entry?.addedAt) ? { addedAt: toTrimmed(entry.addedAt) } : {}),
+        convertedAt: toTrimmed(entry?.convertedAt) || new Date(0).toISOString(),
+        ...(addedTo ? { addedTo } : {}),
       });
     });
 
@@ -133,6 +167,7 @@ const createViewPrsSourcesStorage = ({ fs, sourcesFile, isRepoSlug, console: log
       subscriptions,
       trackedPrs,
       ...(trackedBranches.length > 0 ? { trackedBranches } : {}),
+      ...(convertedBranches.length > 0 ? { convertedBranches } : {}),
       ...(lost ? { lost } : {}),
     };
   };
@@ -418,6 +453,109 @@ const createViewPrsSourcesStorage = ({ fs, sourcesFile, isRepoSlug, console: log
     return existing;
   };
 
+  const findConverted = (sources, repo, branch) =>
+    (sources?.convertedBranches || []).find((entry) => entry.repo === repo && entry.branch === branch) || null;
+  const withoutConverted = (sources, record) => (sources.convertedBranches || []).filter((entry) => entry !== record);
+
+  // A tracked branch whose PR has opened becomes that PR: the branch entry
+  // goes, a record of it is kept (convertedBranches), and the PR is kept in
+  // view as its repo is followed - nothing for a repo subscribed to its
+  // recent PRs, its number added to a "numbers" subscription, else added
+  // to trackedPrs. One write. { record, addedTo } - addedTo "" when nothing
+  // was added - or null when the branch isn't tracked.
+  const convertTrackedBranch = ({ repo, branch, number }, { now = () => new Date() } = {}) => {
+    const safeNumber = toTrimmed(number);
+    if (!/^\d+$/.test(safeNumber)) throw new Error(`Not a PR number: ${safeNumber}`);
+    const sources = readSources();
+    if (!sources) return null;
+    const existing = findTrackedBranch(sources, toTrimmed(repo), toTrimmed(branch));
+    if (!existing) return null;
+    const subscription = sources.subscriptions.find((entry) => entry.repo === existing.repo);
+    let { subscriptions, trackedPrs } = sources;
+    let addedTo = "";
+    if (subscription?.mode === "numbers") {
+      if (!(subscription.numbers || []).includes(safeNumber)) {
+        addedTo = "numbers";
+        subscriptions = subscriptions.map((entry) =>
+          entry === subscription ? { ...entry, numbers: [...(entry.numbers || []), safeNumber] } : entry,
+        );
+      }
+    } else if (!subscription && !trackedPrs.some((entry) => entry.repo === existing.repo && entry.number === safeNumber)) {
+      addedTo = "trackedPrs";
+      trackedPrs = [...trackedPrs, { repo: existing.repo, number: safeNumber, addedAt: now().toISOString() }];
+    }
+    const record = {
+      repo: existing.repo,
+      branch: existing.branch,
+      number: safeNumber,
+      ...(existing.base ? { base: existing.base } : {}),
+      ...(existing.note ? { note: existing.note } : {}),
+      ...(existing.addedAt ? { addedAt: existing.addedAt } : {}),
+      convertedAt: now().toISOString(),
+      ...(addedTo ? { addedTo } : {}),
+    };
+    const written = writeChange({
+      ...sources,
+      subscriptions,
+      trackedPrs,
+      trackedBranches: sources.trackedBranches.filter((entry) => entry !== existing),
+      convertedBranches: [...(sources.convertedBranches || []).filter((entry) => !(entry.repo === record.repo && entry.branch === record.branch)), record],
+    });
+    return { record: findConverted(written, record.repo, record.branch), addedTo };
+  };
+
+  // A converted branch tracked again as it was before (its base, note and
+  // when it was first tracked), its record gone. dismiss (the
+  // conversion's Undo): its PR is taken out of view again where the
+  // conversion put it, and marked so it doesn't convert the branch again.
+  // Returns the tracked entry, or null when there's no such record.
+  const trackConvertedBranchAgain = ({ repo, branch, dismiss = false }) => {
+    const sources = readSources();
+    if (!sources) return null;
+    const record = findConverted(sources, toTrimmed(repo), toTrimmed(branch));
+    if (!record) return null;
+    let { subscriptions, trackedPrs } = sources;
+    if (dismiss && record.addedTo === "numbers") {
+      subscriptions = subscriptions.map((entry) =>
+        entry.repo === record.repo && entry.mode === "numbers"
+          ? { ...entry, numbers: (entry.numbers || []).filter((value) => value !== record.number) }
+          : entry,
+      );
+    } else if (dismiss && record.addedTo === "trackedPrs") {
+      trackedPrs = trackedPrs.filter((entry) => !(entry.repo === record.repo && entry.number === record.number));
+    }
+    const entry = {
+      repo: record.repo,
+      branch: record.branch,
+      ...(record.base ? { base: record.base } : {}),
+      ...(record.note ? { note: record.note } : {}),
+      ...(record.addedAt ? { addedAt: record.addedAt } : {}),
+      ...(dismiss ? { prDismissed: record.number } : {}),
+    };
+    const already = findTrackedBranch(sources, record.repo, record.branch);
+    const written = writeChange({
+      ...sources,
+      subscriptions,
+      trackedPrs,
+      trackedBranches: already
+        ? sources.trackedBranches.map((item) => (item === already ? { ...item, ...(dismiss ? { prDismissed: record.number } : {}) } : item))
+        : [...(sources.trackedBranches || []), entry],
+      convertedBranches: withoutConverted(sources, record),
+    });
+    return findTrackedBranch(written, record.repo, record.branch);
+  };
+
+  // Forgets a converted branch's record (its PR merged, or closed with the
+  // branch deleted). Returns the record, or null.
+  const dropConvertedBranch = (repo, branch) => {
+    const sources = readSources();
+    if (!sources) return null;
+    const record = findConverted(sources, toTrimmed(repo), toTrimmed(branch));
+    if (!record) return null;
+    writeChange({ ...sources, convertedBranches: withoutConverted(sources, record) });
+    return record;
+  };
+
   return {
     sourcesFile,
     normalizeSources,
@@ -435,6 +573,9 @@ const createViewPrsSourcesStorage = ({ fs, sourcesFile, isRepoSlug, console: log
     addTrackedBranch,
     updateTrackedBranch,
     removeTrackedBranch,
+    convertTrackedBranch,
+    trackConvertedBranchAgain,
+    dropConvertedBranch,
   };
 };
 

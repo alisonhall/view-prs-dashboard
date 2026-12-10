@@ -442,12 +442,24 @@ export interface PrTrackedBranch {
   base?: string;
   note?: string;
   addedAt?: string;
+  // An open PR it was taken back from (the conversion's Undo): that PR
+  // doesn't turn it into a PR again.
+  prDismissed?: string;
+}
+
+// A tracked branch that became its PR, kept so it can be tracked again if
+// the PR is closed without merging.
+export interface PrConvertedBranch extends PrTrackedBranch {
+  number: string;
+  convertedAt: string;
+  addedTo?: 'trackedPrs' | 'numbers';
 }
 
 export interface PrSources {
   subscriptions: PrSubscription[];
   trackedPrs: PrTrackedPr[];
   trackedBranches?: PrTrackedBranch[];
+  convertedBranches?: PrConvertedBranch[];
   // PRs fetched on their own that their last run couldn't fetch:
   // "repo#number" => since when.
   unreachable?: Record<string, string>;
