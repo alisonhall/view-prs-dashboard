@@ -48,7 +48,11 @@ describe('tracked branches', () => {
       '2 uncommitted',
       'No main',
     ]);
-    expect(texts(describeBranchChips({ found: true, pr: { number: '12', done: false }, pushed: true, unpushed: 0, upstream: { remote: 'origin', branch: 'x', ahead: 0, behind: 0 } }))).toEqual(['PR #12 opened']);
+    expect(texts(describeBranchChips({ found: true, pr: { number: '12', done: false }, pushed: true, unpushed: 0, upstream: { remote: 'origin', branch: 'x', ahead: 0, behind: 0 } }))).toEqual(['PR #12 open']);
+    expect(texts(describeBranchChips({ found: true, pr: { number: '12', done: true, merged: true } }))).toEqual(['PR #12 merged']);
+    expect(texts(describeBranchChips({ found: true, pr: { number: '12', done: true } }))).toEqual(['PR #12 closed']);
+    // Kept as a branch by the conversion's Undo: said so on hover.
+    expect(describeBranchChips({ found: true, pr: { number: '12', done: false } }, null, { repo: 'a/b', branch: 'x', prDismissed: '12' })[0]?.hint).toContain('kept as a tracked branch');
     expect(texts(describeBranchChips({ found: true, pushed: true, unpushed: 0 }))).toEqual(['On a remote branch']);
     // Commits of its own on a remote branch, tracking none: said so. Still
     // where its base was, with no upstream: not "on a remote branch".

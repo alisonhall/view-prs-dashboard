@@ -86,8 +86,8 @@ export interface TrackedBranchStatus {
   baseAhead?: number;
   baseBehind?: number;
   baseMissing?: boolean;
-  // A PR's branch now: its PR.
-  pr?: { number: string; done: boolean };
+  // A PR's branch now: its PR (done: merged or closed).
+  pr?: { number: string; done: boolean; merged?: boolean };
 }
 
 // How Check out would make an open PR's worktree, as the server decides
@@ -113,6 +113,26 @@ export interface LocalBranchesValue {
   refresh: () => void;
   // Settings' answers, until the next check.
   setRepos: (repos: Record<string, LocalRepoStatus>) => void;
+  // What the last sync of tracked branches with their PRs changed, until
+  // it's been shown (POST /view-prs/tracked-branches/sync): null when
+  // nothing has.
+  branchPrChanges: BranchPrChanges | null;
+  clearBranchPrChanges: () => void;
+}
+
+// A tracked branch that became its PR, or was tracked again once its PR
+// was closed without merging.
+export interface BranchPrChange {
+  repo: string;
+  branch: string;
+  number: string;
+  note?: string;
+}
+export interface BranchPrChanges {
+  // Each sync's own, so the same words aren't taken for nothing new.
+  id: number;
+  converted: BranchPrChange[];
+  trackedAgain: BranchPrChange[];
 }
 
 export const EMPTY_LOCAL_BRANCHES: LocalBranchesValue = {
@@ -125,6 +145,8 @@ export const EMPTY_LOCAL_BRANCHES: LocalBranchesValue = {
   loaded: false,
   refresh: () => {},
   setRepos: () => {},
+  branchPrChanges: null,
+  clearBranchPrChanges: () => {},
 };
 const EMPTY = EMPTY_LOCAL_BRANCHES;
 // Exported for tests, which give it a value of their own.
@@ -175,6 +197,36 @@ export function LocalBranchesProvider({ children, pollMs = POLL_MS }: { children
   // Asked for while a check was running (a clone just saved): once more after it.
   const again = useRef(false);
 
+  const [branchPrChanges, setBranchPrChanges] = useState<BranchPrChanges | null>(null);
+  const syncing = useRef(false);
+  const syncId = useRef(0);
+  // Tracked branches whose PR has opened become it, and converted ones
+  // whose PR was closed without merging come back - after each look at the
+  // clones (the server asks GitHub what the rows can't tell, a few minutes
+  // apart). A change moves the data's version, which loads it again.
+  const sync = useCallback(async (): Promise<void> => {
+    if (syncing.current) return;
+    syncing.current = true;
+    try {
+      const response = await fetch('/view-prs/tracked-branches/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      });
+      if (!response.ok) return;
+      const result = (await response.json()) as { converted?: BranchPrChange[]; trackedAgain?: BranchPrChange[] };
+      const converted = result.converted || [];
+      const trackedAgain = result.trackedAgain || [];
+      if (converted.length === 0 && trackedAgain.length === 0) return;
+      syncId.current += 1;
+      setBranchPrChanges({ id: syncId.current, converted, trackedAgain });
+    } catch (_error) {
+      // Next time.
+    } finally {
+      syncing.current = false;
+    }
+  }, []);
+
   const load = useCallback(async (): Promise<void> => {
     if (inFlight.current) {
       again.current = true;
@@ -194,6 +246,7 @@ export function LocalBranchesProvider({ children, pollMs = POLL_MS }: { children
         openWith: result.openWith || {},
         loaded: true,
       };
+      if (Object.keys(next.repos).length > 0) void sync();
       const text = JSON.stringify(next);
       if (text === lastText.current) return;
       lastText.current = text;
@@ -207,7 +260,7 @@ export function LocalBranchesProvider({ children, pollMs = POLL_MS }: { children
         void load();
       }
     }
-  }, []);
+  }, [sync]);
 
   useEffect(() => {
     void load();
@@ -232,8 +285,8 @@ export function LocalBranchesProvider({ children, pollMs = POLL_MS }: { children
   }, []);
 
   const value = useMemo<LocalBranchesValue>(
-    () => ({ ...state, refresh: () => void load(), setRepos }),
-    [state, load, setRepos],
+    () => ({ ...state, refresh: () => void load(), setRepos, branchPrChanges, clearBranchPrChanges: () => setBranchPrChanges(null) }),
+    [state, load, setRepos, branchPrChanges],
   );
   return <LocalBranchesContext.Provider value={value}>{children}</LocalBranchesContext.Provider>;
 }

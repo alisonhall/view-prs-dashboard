@@ -1088,6 +1088,39 @@ a.pr-summary-file {
   font-size: var(--font-size-sm);
 }
 
+.branch-pr-changes {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-success-subtle);
+  font-size: var(--font-size-sm);
+}
+
+.branch-pr-changes-icon {
+  margin-top: 6px;
+  color: var(--color-success);
+  flex: none;
+}
+
+.branch-pr-changes ul {
+  flex: 1;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.branch-pr-changes li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 32px;
+}
+
 .tracked-branches-undo {
   display: flex;
   align-items: center;

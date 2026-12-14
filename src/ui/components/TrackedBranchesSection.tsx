@@ -403,7 +403,7 @@ export function TrackedBranchesSection({
                 const status = statuses[key];
                 const hasClone = Boolean(repos[entry.repo]);
                 const where = describeBranchWhere(status, hasClone);
-                const chips = describeBranchChips(status, changes[key]);
+                const chips = describeBranchChips(status, changes[key], entry);
                 const folder = status?.worktreePath || '';
                 const age = formatCommitAge(formatShortAge(status?.committedAt, now));
                 const note = noteOf(entry);

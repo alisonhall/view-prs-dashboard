@@ -11,6 +11,7 @@
 import { Fragment, useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from 'react';
 import { PrSection } from './PrSection';
 import { TrackedBranchesSection, TRACKED_BRANCHES_SECTION_KEY } from './TrackedBranchesSection';
+import { BranchPrChangesBanner } from './BranchPrChangesBanner';
 import { trackedBranchKey } from '../helpers/tracked-branches.helpers.ts';
 import { PrJsonModal } from './PrJsonModal';
 import { usePrData } from '../state/PrDataContext';
@@ -1339,6 +1340,11 @@ export function PrTableApp() {
             <CustomSectionMembershipProvider>
               <div ref={workspaceRef} className="pr-workspace" data-pane={isPaneDocked ? 'docked' : undefined}>
                 <div className="pr-workspace-list">
+                  <BranchPrChangesBanner
+                    selectedBranchKey={selectedBranchKey}
+                    onClearBranchSelection={() => setSelectedBranchKey('')}
+                    onShowPr={(number, repo) => handleShowDetails(number, repo)}
+                  />
                   {sections.length === 0 && (
                     <div className="pr-sections-all-hidden">
                       <p>Every section is hidden.</p>

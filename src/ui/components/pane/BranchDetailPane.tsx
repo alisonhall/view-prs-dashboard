@@ -221,7 +221,7 @@ export function BranchDetailPane({ entry, mode, onPrevious, onNext, onClose, onC
   const folder = status?.worktreePath || '';
   // Its uncommitted changes while it's checked out (as the row's).
   const changes = useTrackedBranchChanges(folder ? key : '')[key];
-  const chips = describeBranchChips(status, changes);
+  const chips = describeBranchChips(status, changes, entry);
   const { pull, fetchBranch, pullingKey, fetchingKey, notice, setNotice } = useTrackedBranchActions();
   // The one form open below the actions: New branch, Check out or Change base.
   const [form, setForm] = useState<'' | 'new' | 'checkout' | 'base'>('');
