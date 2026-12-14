@@ -56,11 +56,14 @@ const registerViewPrsLocalBranchesRoutes = ({
   // Tracked branches' PRs (view-prs-tracked-branch-prs.js): GitHub, asked
   // what the rows can't tell ({ ask(questions), forget(repo) }); a PR's
   // row fetched once the conversion has put it in view ({ repo, number });
-  // and a converted branch's note added to its PR's notes, or taken out
-  // again ({ repo, number, note, remove? }).
+  // a converted branch's note added to its PR's notes, or taken out
+  // again ({ repo, number, note, remove? } => { before, after }: the PR's
+  // Other notes before and after); and a PR's Other notes now ({ repo,
+  // number } => text).
   trackedBranchGithub = null,
   refreshPrRow = async () => {},
-  carryNoteToPr = async () => {},
+  carryNoteToPr = async () => ({ before: "", after: "" }),
+  readPrOtherNotes = async () => "",
   console: logger = console,
 }) => {
   // The branches tracked without a PR: [{ repo, branch, base?, note? }].
@@ -604,7 +607,7 @@ const registerViewPrsLocalBranchesRoutes = ({
     const sources = sourcesStorage.readSources();
     const trackedBranches = sources?.trackedBranches || [];
     const convertedBranches = sources?.convertedBranches || [];
-    const changes = { converted: [], trackedAgain: [], dropped: [] };
+    const changes = { converted: [], trackedAgain: [], dropped: [], undismissed: 0 };
     if (trackedBranches.length === 0 && convertedBranches.length === 0) return changes;
     const localRepos = localReposStorage.loadLocalRepos();
     const allRows = readViewPrsRows();
@@ -616,15 +619,22 @@ const registerViewPrsLocalBranchesRoutes = ({
     const plan = planTrackedBranchSync({ trackedBranches, convertedBranches, rows, statuses, github });
 
     for (const item of plan.convert) {
-      const result = sourcesStorage.convertTrackedBranch(item);
+      const entry = trackedBranches.find((candidate) => candidate.repo === item.repo && candidate.branch === item.branch);
+      // The note into the PR's Other notes first: when they were empty,
+      // they're the branch's note from now on (brought back with it).
+      let noteWhole = false;
+      let noteAdded = false;
+      try {
+        const { before, after } = (await carryNoteToPr({ repo: item.repo, number: item.number, note: entry?.note || "" })) || {};
+        noteWhole = !String(before || "").trim();
+        noteAdded = String(after ?? before ?? "") !== String(before || "");
+      } catch (error) {
+        logger.warn?.(`[view-prs] adding ${item.branch}'s note to ${item.repo}#${item.number} failed: ${error?.message || error}`);
+      }
+      const result = sourcesStorage.convertTrackedBranch({ ...item, noteWhole, noteAdded });
       if (!result) continue;
       changes.converted.push({ ...item, note: result.record.note || "", addedTo: result.addedTo });
       trackedBranchGithub?.forget(item.repo);
-      if (result.record.note) {
-        await carryNoteToPr({ repo: item.repo, number: item.number, note: result.record.note }).catch((error) =>
-          logger.warn?.(`[view-prs] adding ${item.branch}'s note to ${item.repo}#${item.number} failed: ${error?.message || error}`),
-        );
-      }
       // Put in view by the conversion: fetched now, not at the next run.
       if (result.addedTo || !rows.some((row) => row.repo === item.repo && row.number === item.number)) {
         refreshPrRow({ repo: item.repo, number: item.number }).catch((error) =>
@@ -632,10 +642,22 @@ const registerViewPrsLocalBranchesRoutes = ({
         );
       }
     }
-    plan.trackAgain.forEach((item) => {
-      const entry = sourcesStorage.trackConvertedBranchAgain(item);
+    for (const item of plan.trackAgain) {
+      const record = convertedBranches.find((candidate) => candidate.repo === item.repo && candidate.branch === item.branch);
+      // Its PR's notes as they are now, edits made on the PR included -
+      // when they were the branch's note alone.
+      let note;
+      if (record?.noteWhole) {
+        try {
+          note = String((await readPrOtherNotes({ repo: item.repo, number: item.number })) || "");
+        } catch (_error) {
+          note = undefined;
+        }
+      }
+      const entry = sourcesStorage.trackConvertedBranchAgain({ ...item, note });
       if (entry) changes.trackedAgain.push({ ...item, note: entry.note || "" });
-    });
+    }
+    changes.undismissed = plan.undismiss.filter((item) => sourcesStorage.clearPrDismissed(item.repo, item.branch)).length;
     plan.drop.forEach((item) => {
       if (sourcesStorage.dropConvertedBranch(item.repo, item.branch)) changes.dropped.push(item);
     });
@@ -654,8 +676,9 @@ const registerViewPrsLocalBranchesRoutes = ({
     syncing = run.catch(() => {});
     try {
       const changes = await run;
-      const changed = changes.converted.length + changes.trackedAgain.length + changes.dropped.length > 0;
-      res.json({ ok: true, ...changes, ...(changed ? { sources: readSourcesForResponse() } : {}) });
+      const changed = changes.converted.length + changes.trackedAgain.length + changes.dropped.length + changes.undismissed > 0;
+      const { undismissed: _undismissed, ...answer } = changes;
+      res.json({ ok: true, ...answer, ...(changed ? { sources: readSourcesForResponse() } : {}) });
       if (changed) emitDataChanged();
     } catch (error) {
       sendInternalError({ res, error });
@@ -680,7 +703,8 @@ const registerViewPrsLocalBranchesRoutes = ({
         res.status(404).json({ ok: false, error: `${branch} in ${repo} hasn't become a PR` });
         return;
       }
-      if (record.note) {
+      // Only a note the conversion put there.
+      if (record.note && record.noteAdded) {
         await carryNoteToPr({ repo, number: record.number, note: record.note, remove: true }).catch((error) =>
           logger.warn?.(`[view-prs] taking ${branch}'s note out of ${repo}#${record.number} failed: ${error?.message || error}`),
         );

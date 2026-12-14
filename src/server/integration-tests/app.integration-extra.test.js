@@ -1134,21 +1134,42 @@ describe("integration behavior", () => {
         expect(graphqlCalls).toEqual([]);
         expect((await request.post("/view-prs/tracked-branches/sync").send({})).body).toEqual({ ok: true, converted: [], trackedAgain: [], dropped: [] });
 
+        // A note edited on the PR meanwhile comes back with the branch (the PR had no notes before).
+        expect(converted.body.sources.convertedBranches[0]).toMatchObject({ noteWhole: true, noteAdded: true });
+        const userState = JSON.parse(fs.readFileSync(viewPrsUserStateFile, "utf8"));
+        userState.notesByPrNumber["owner/repo#5"].otherNotes = "Try this, then ask Sam";
+        fs.writeFileSync(viewPrsUserStateFile, JSON.stringify(userState));
+
         // Closed without merging, the branch still on GitHub: tracked again as it was.
         writeViewPrsData({ byPrNumber: { 5: { ...openRow, section: "closed", data: { ...openRow.data, closedAt: "2026-12-01T00:00:00Z" } } }, lastRun: null });
         const back = await request.post("/view-prs/tracked-branches/sync").send({});
-        expect(back.body).toMatchObject({ trackedAgain: [{ repo: "owner/repo", branch: "feature", number: "5", note: "Try this" }] });
+        expect(back.body).toMatchObject({ trackedAgain: [{ repo: "owner/repo", branch: "feature", number: "5", note: "Try this, then ask Sam" }] });
         expect(graphqlCalls.map((call) => call.variables)).toEqual([{ owner: "owner", name: "repo", b0: "refs/heads/feature" }]);
-        expect(back.body.sources.trackedBranches).toEqual([{ repo: "owner/repo", branch: "feature", note: "Try this", addedAt: "2026-11-01T00:00:00.000Z" }]);
+        expect(back.body.sources.trackedBranches).toEqual([{ repo: "owner/repo", branch: "feature", note: "Try this, then ask Sam", addedAt: "2026-11-01T00:00:00.000Z" }]);
         expect(back.body.sources).not.toHaveProperty("convertedBranches");
 
-        // Reopened: a PR again. Undo: a branch again, and that PR doesn't convert it.
+        // Reopened: a PR again (its notes already hold the note). Undo: a
+        // branch again, and that PR doesn't convert it while it stays open.
         writeViewPrsData({ byPrNumber: { 5: openRow }, lastRun: null });
         expect((await request.post("/view-prs/tracked-branches/sync").send({})).body.converted).toHaveLength(1);
         const undone = await request.post("/view-prs/tracked-branches/undo-conversion").send({ repo: "owner/repo", branch: "feature" });
-        expect(undone.body).toMatchObject({ ok: true, trackedBranch: { branch: "feature", note: "Try this", prDismissed: "5" } });
-        expect(JSON.parse(fs.readFileSync(viewPrsUserStateFile, "utf8")).notesByPrNumber["owner/repo#5"].otherNotes).toBe("");
+        expect(undone.body).toMatchObject({ ok: true, trackedBranch: { branch: "feature", note: "Try this, then ask Sam", prDismissed: "5" } });
+        // Not added by this conversion (the PR's notes had it already): left there.
+        expect(JSON.parse(fs.readFileSync(viewPrsUserStateFile, "utf8")).notesByPrNumber["owner/repo#5"].otherNotes).toBe("Try this, then ask Sam");
         expect((await request.post("/view-prs/tracked-branches/sync").send({})).body.converted).toEqual([]);
+        // Closed and reopened since: it converts the branch again.
+        writeViewPrsData({ byPrNumber: { 5: { ...openRow, section: "closed", data: { ...openRow.data, closedAt: "2026-12-01T00:00:00Z" } } }, lastRun: null });
+        const unmarked = await request.post("/view-prs/tracked-branches/sync").send({});
+        expect(unmarked.body.sources.trackedBranches[0]).not.toHaveProperty("prDismissed");
+        // (The PR's notes emptied meanwhile, so this conversion adds the note - and its Undo takes it back out.)
+        const userState2 = JSON.parse(fs.readFileSync(viewPrsUserStateFile, "utf8"));
+        userState2.notesByPrNumber["owner/repo#5"].otherNotes = "";
+        fs.writeFileSync(viewPrsUserStateFile, JSON.stringify(userState2));
+        writeViewPrsData({ byPrNumber: { 5: openRow }, lastRun: null });
+        expect((await request.post("/view-prs/tracked-branches/sync").send({})).body.converted).toHaveLength(1);
+        expect(JSON.parse(fs.readFileSync(viewPrsUserStateFile, "utf8")).notesByPrNumber["owner/repo#5"].otherNotes).toBe("Try this, then ask Sam");
+        await request.post("/view-prs/tracked-branches/undo-conversion").send({ repo: "owner/repo", branch: "feature" });
+        expect(JSON.parse(fs.readFileSync(viewPrsUserStateFile, "utf8")).notesByPrNumber["owner/repo#5"].otherNotes).toBe("");
         expect((await request.post("/view-prs/tracked-branches/undo-conversion").send({ repo: "owner/repo", branch: "feature" })).status).toBe(404);
         // Shown with its PR's chip meanwhile.
         expect((await request.get("/view-prs/local-branches")).body.branches["owner/repo:feature"].pr).toEqual({ number: "5", done: false });

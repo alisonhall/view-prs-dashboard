@@ -71,13 +71,21 @@ const planGithubQuestions = ({ trackedBranches = [], convertedBranches = [], row
 
 // What to do: { convert: [{ repo, branch, number }], trackAgain: [{ repo,
 // branch, number }], drop: [{ repo, branch, number, why: "merged" |
-// "deleted" | "tracked" }] }. github: repo => { branches: name => {
+// "deleted" | "tracked" }], undismiss: [{ repo, branch, number }] - a
+// branch taken back from a PR (Undo) that has since been closed or merged,
+// so the PR converts it again if it's reopened }. github: repo => { branches: name => {
 // exists, prs: [{ number, state, crossRepository }] }, prs: number => {
 // state } } (GitHub's states: OPEN, CLOSED, MERGED) - a repo, branch or PR
 // it has no answer for is left until it has.
 const planTrackedBranchSync = ({ trackedBranches = [], convertedBranches = [], rows = [], statuses = {}, github = {} }) => {
-  const plan = { convert: [], trackAgain: [], drop: [] };
+  const plan = { convert: [], trackAgain: [], drop: [], undismiss: [] };
   trackedBranches.forEach((entry) => {
+    if (entry.prDismissed) {
+      const row = rows.find((item) => item.repo === entry.repo && item.number === entry.prDismissed);
+      const status = statuses[`${entry.repo}:${entry.branch}`];
+      const done = (row && row.state !== "open") || (status?.pr && String(status.pr.number) === entry.prDismissed && status.pr.done);
+      if (done) plan.undismiss.push({ repo: entry.repo, branch: entry.branch, number: entry.prDismissed });
+    }
     const number = openPrOf(entry, { rows, status: statuses[`${entry.repo}:${entry.branch}`], github: github[entry.repo] });
     if (number && number !== entry.prDismissed) plan.convert.push({ repo: entry.repo, branch: entry.branch, number });
   });
@@ -147,9 +155,20 @@ const readRepoAnswer = ({ branches = [], prs = [] }, repository) => {
 // Asks GitHub, a repo at a time, keeping each answer for cacheMs (the same
 // questions of the same repo aren't asked again sooner). runGraphql({ repo,
 // query, variables }) resolves to the response's data. A repo whose query
-// fails is left out (logged once per failure), so the rest still sync.
-const createTrackedBranchGithub = ({ runGraphql, now = () => Date.now(), cacheMs = GITHUB_CACHE_MS, console: logger = console }) => {
+// fails is left out, so the rest still sync: logged when it starts failing,
+// then at most once every logEveryMs while it goes on (gh not signed in
+// fails every minute the page is open), and once more when it works again.
+const LOG_EVERY_MS = 60 * 60 * 1000;
+const createTrackedBranchGithub = ({
+  runGraphql,
+  now = () => Date.now(),
+  cacheMs = GITHUB_CACHE_MS,
+  logEveryMs = LOG_EVERY_MS,
+  console: logger = console,
+}) => {
   const cache = new Map();
+  // repo => when its failure was last logged, while it's failing.
+  const failingSince = new Map();
   const ask = async (questions) => {
     const answers = {};
     await Promise.all(
@@ -171,8 +190,15 @@ const createTrackedBranchGithub = ({ runGraphql, now = () => Date.now(), cacheMs
           [...cache.keys()].filter((key) => key.startsWith(`${repo}\n`)).forEach((key) => cache.delete(key));
           cache.set(cacheKey, { at: now(), answer });
           answers[repo] = answer;
+          if (failingSince.delete(repo)) logger.warn?.(`[view-prs] asking GitHub about ${repo}'s tracked branches works again`);
         } catch (error) {
-          logger.warn?.(`[view-prs] asking GitHub about ${repo}'s tracked branches failed: ${error?.message || error}`);
+          const lastLogged = failingSince.get(repo);
+          if (lastLogged === undefined || now() - lastLogged >= logEveryMs) {
+            failingSince.set(repo, now());
+            logger.warn?.(
+              `[view-prs] asking GitHub about ${repo}'s tracked branches failed (said again at most hourly while it fails): ${error?.message || error}`,
+            );
+          }
         }
       }),
     );

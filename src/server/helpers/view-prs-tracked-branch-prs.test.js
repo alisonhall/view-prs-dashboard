@@ -53,7 +53,22 @@ describe("tracked branches' PRs", () => {
       ],
       trackAgain: [],
       drop: [],
+      undismiss: [],
     });
+  });
+
+  test("a branch taken back from a PR by Undo can be converted by it again once that PR has been closed or merged", () => {
+    const rows = toPlanRows([row("acme/api", "13", "kept", { closedAt: "2026-12-01" }), row("acme/api", "14", "open-still")]);
+    const trackedBranches = [
+      { repo: "acme/api", branch: "kept", prDismissed: "13" },
+      { repo: "acme/api", branch: "open-still", prDismissed: "14" },
+      { repo: "acme/api", branch: "by-clone", prDismissed: "15" },
+    ];
+    const statuses = { "acme/api:by-clone": { found: true, pr: { number: "15", done: true, merged: true } } };
+    expect(planTrackedBranchSync({ trackedBranches, rows, statuses }).undismiss).toEqual([
+      { repo: "acme/api", branch: "kept", number: "13" },
+      { repo: "acme/api", branch: "by-clone", number: "15" },
+    ]);
   });
 
   test("asks GitHub only what the rows can't tell: pushed branches with no open PR, and converted branches whose PR isn't open", () => {
@@ -176,6 +191,37 @@ describe("tracked branches' PRs", () => {
     time = 2000;
     await github.ask({ "acme/api": { branches: ["a"], prs: [] } });
     expect(calls).toEqual(["acme/api", "bad/repo", "acme/api", "acme/api"]);
+  });
+
+  test("a repo whose query keeps failing is logged when it starts, then at most once an hour, and once when it works again", async () => {
+    let time = 0;
+    let failing = true;
+    const warnings = [];
+    const github = createTrackedBranchGithub({
+      now: () => time,
+      cacheMs: 0,
+      logEveryMs: 1000,
+      console: { warn: (message) => warnings.push(message) },
+      runGraphql: async () => {
+        if (failing) throw new Error("gh auth login");
+        return { repository: { b0: null } };
+      },
+    });
+    const questions = { "acme/api": { branches: ["a"], prs: [] } };
+    for (const at of [0, 100, 500, 999]) {
+      time = at;
+      await github.ask(questions);
+    }
+    expect(warnings).toHaveLength(1);
+    time = 1000;
+    await github.ask(questions);
+    expect(warnings).toHaveLength(2);
+    failing = false;
+    time = 1100;
+    await github.ask(questions);
+    await github.ask(questions);
+    expect(warnings).toHaveLength(3);
+    expect(warnings[2]).toContain("works again");
   });
 
   test("adds a branch's note to a PR's Other notes once, and takes it out again only while it's as it was put", () => {

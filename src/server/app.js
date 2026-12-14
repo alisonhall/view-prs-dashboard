@@ -2992,17 +2992,29 @@ const refreshConvertedPrRow = async ({ repo, number }, { tries = 20, delayMs = 3
 
 // A converted branch's note into its PR's Other notes - or, remove (the
 // conversion's Undo), out again while it's still as it was put. Kept by
-// the PR's key, so it's there when the row arrives.
+// the PR's key, so it's there when the row arrives. { before, after }:
+// the PR's Other notes before and after.
 const carryBranchNoteToPr = async ({ repo, number, note, remove = false }) => {
   const key = buildPrEntryKey(repo, number);
+  let before = "";
+  let after = "";
   updateViewPrsUserState((userState) => {
     const notesByPrNumber = userState.notesByPrNumber || {};
     const previous = notesByPrNumber[key] || {};
+    before = String(previous.otherNotes || "");
     const otherNotes = remove ? removeNoteFromOtherNotes(previous.otherNotes, note) : addNoteToOtherNotes(previous.otherNotes, note);
-    if (otherNotes === String(previous.otherNotes || "")) return userState;
+    after = otherNotes;
+    if (otherNotes === before) return userState;
     userState.notesByPrNumber = { ...notesByPrNumber, [key]: normalizeNotes({ ...previous, otherNotes }) };
     return userState;
   });
+  return { before, after };
+};
+
+// A PR's Other notes as they are now.
+const readPrOtherNotes = async ({ repo, number }) => {
+  const userState = readJsonFileIfExists(viewPrsUserStateFile, {});
+  return String(userState?.notesByPrNumber?.[buildPrEntryKey(repo, number)]?.otherNotes || "");
 };
 
 // Cheap "did anything change" poll: lists PRs and compares updatedAt against
@@ -4265,6 +4277,7 @@ const createViewPrsApp = ({ production = isProductionEnv } = {}) => {
     trackedBranchGithub,
     refreshPrRow: refreshConvertedPrRow,
     carryNoteToPr: carryBranchNoteToPr,
+    readPrOtherNotes,
   });
 
   registerViewPrsPrRoutes({

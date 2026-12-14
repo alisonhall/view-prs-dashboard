@@ -18,6 +18,9 @@ const { writeFileReplacingSync } = require("../helpers/file-io-helpers");
 //   one whose PR is closed without merging can be tracked again as it was
 //   (view-prs-tracked-branch-prs.js). addedTo says where the conversion
 //   put the PR to keep it in view ("trackedPrs" or "numbers"), for Undo.
+//   noteWhole: the PR had no Other notes before, so they're the branch's
+//   note from then on, edits included - and its note when it comes back.
+//   noteAdded: the conversion added the note to them (Undo takes it out).
 // Rows are still keyed by repo and number in the data file; this says
 // which repos and PRs the background updates fetch. Only the server writes
 // it, whole (writeFileReplacingSync). A file that doesn't exist yet is
@@ -149,6 +152,8 @@ const createViewPrsSourcesStorage = ({ fs, sourcesFile, isRepoSlug, console: log
         ...(toTrimmed(entry?.addedAt) ? { addedAt: toTrimmed(entry.addedAt) } : {}),
         convertedAt: toTrimmed(entry?.convertedAt) || new Date(0).toISOString(),
         ...(addedTo ? { addedTo } : {}),
+        ...(entry?.noteWhole === true ? { noteWhole: true } : {}),
+        ...(entry?.noteAdded === true ? { noteAdded: true } : {}),
       });
     });
 
@@ -463,7 +468,7 @@ const createViewPrsSourcesStorage = ({ fs, sourcesFile, isRepoSlug, console: log
   // recent PRs, its number added to a "numbers" subscription, else added
   // to trackedPrs. One write. { record, addedTo } - addedTo "" when nothing
   // was added - or null when the branch isn't tracked.
-  const convertTrackedBranch = ({ repo, branch, number }, { now = () => new Date() } = {}) => {
+  const convertTrackedBranch = ({ repo, branch, number, noteWhole = false, noteAdded = false }, { now = () => new Date() } = {}) => {
     const safeNumber = toTrimmed(number);
     if (!/^\d+$/.test(safeNumber)) throw new Error(`Not a PR number: ${safeNumber}`);
     const sources = readSources();
@@ -493,6 +498,8 @@ const createViewPrsSourcesStorage = ({ fs, sourcesFile, isRepoSlug, console: log
       ...(existing.addedAt ? { addedAt: existing.addedAt } : {}),
       convertedAt: now().toISOString(),
       ...(addedTo ? { addedTo } : {}),
+      ...(noteWhole ? { noteWhole: true } : {}),
+      ...(noteAdded ? { noteAdded: true } : {}),
     };
     const written = writeChange({
       ...sources,
@@ -507,9 +514,11 @@ const createViewPrsSourcesStorage = ({ fs, sourcesFile, isRepoSlug, console: log
   // A converted branch tracked again as it was before (its base, note and
   // when it was first tracked), its record gone. dismiss (the
   // conversion's Undo): its PR is taken out of view again where the
-  // conversion put it, and marked so it doesn't convert the branch again.
-  // Returns the tracked entry, or null when there's no such record.
-  const trackConvertedBranchAgain = ({ repo, branch, dismiss = false }) => {
+  // conversion put it, and marked so it doesn't convert the branch again
+  // while it stays open. note, when given, in place of the record's (its
+  // PR's notes as they are now; "" for none). Returns the tracked entry, or
+  // null when there's no such record.
+  const trackConvertedBranchAgain = ({ repo, branch, dismiss = false, note }) => {
     const sources = readSources();
     if (!sources) return null;
     const record = findConverted(sources, toTrimmed(repo), toTrimmed(branch));
@@ -524,11 +533,12 @@ const createViewPrsSourcesStorage = ({ fs, sourcesFile, isRepoSlug, console: log
     } else if (dismiss && record.addedTo === "trackedPrs") {
       trackedPrs = trackedPrs.filter((entry) => !(entry.repo === record.repo && entry.number === record.number));
     }
+    const safeNote = typeof note === "string" ? note.slice(0, MAX_NOTE_LENGTH) : record.note || "";
     const entry = {
       repo: record.repo,
       branch: record.branch,
       ...(record.base ? { base: record.base } : {}),
-      ...(record.note ? { note: record.note } : {}),
+      ...(safeNote.trim() ? { note: safeNote } : {}),
       ...(record.addedAt ? { addedAt: record.addedAt } : {}),
       ...(dismiss ? { prDismissed: record.number } : {}),
     };
@@ -543,6 +553,18 @@ const createViewPrsSourcesStorage = ({ fs, sourcesFile, isRepoSlug, console: log
       convertedBranches: withoutConverted(sources, record),
     });
     return findTrackedBranch(written, record.repo, record.branch);
+  };
+
+  // Lets a branch's PR convert it again (the PR it was taken back from has
+  // been closed or merged since). Returns whether it was marked.
+  const clearPrDismissed = (repo, branch) => {
+    const sources = readSources();
+    if (!sources) return false;
+    const existing = findTrackedBranch(sources, toTrimmed(repo), toTrimmed(branch));
+    if (!existing?.prDismissed) return false;
+    const { prDismissed: _dismissed, ...rest } = existing;
+    writeChange({ ...sources, trackedBranches: sources.trackedBranches.map((entry) => (entry === existing ? rest : entry)) });
+    return true;
   };
 
   // Forgets a converted branch's record (its PR merged, or closed with the
@@ -576,6 +598,7 @@ const createViewPrsSourcesStorage = ({ fs, sourcesFile, isRepoSlug, console: log
     convertTrackedBranch,
     trackConvertedBranchAgain,
     dropConvertedBranch,
+    clearPrDismissed,
   };
 };
 

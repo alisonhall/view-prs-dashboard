@@ -368,6 +368,21 @@ describe("view-prs sources storage", () => {
     expect(stored.trackedPrs).toEqual([]);
     expect(stored).not.toHaveProperty("convertedBranches");
     expect(stored.trackedBranches.map((entry) => entry.branch)).toEqual(["a", "b", "c"]);
+
+    // Its PR closed since: the mark goes, so a reopened PR converts it again.
+    expect(storage.clearPrDismissed("acme/web", "b")).toBe(true);
+    expect(storage.clearPrDismissed("acme/web", "b")).toBe(false);
+    expect(storage.readSources().trackedBranches[1]).toEqual({ repo: "acme/web", branch: "b" });
+  });
+
+  test("a converted branch whose PR's notes were its note alone comes back with them as they are now", () => {
+    storage.writeSources({ subscriptions: [{ repo: "acme/api", mode: "recent" }], trackedPrs: [], trackedBranches: [{ repo: "acme/api", branch: "a", note: "Spike" }] });
+    expect(storage.convertTrackedBranch({ repo: "acme/api", branch: "a", number: "12", noteWhole: true }).record).toMatchObject({ noteWhole: true });
+    expect(storage.readSources().convertedBranches[0].noteWhole).toBe(true);
+    expect(storage.trackConvertedBranchAgain({ repo: "acme/api", branch: "a", note: "Spike, and Redis was faster" })).toMatchObject({ note: "Spike, and Redis was faster" });
+    storage.convertTrackedBranch({ repo: "acme/api", branch: "a", number: "12" });
+    // Notes cleared on the PR: none.
+    expect(storage.trackConvertedBranchAgain({ repo: "acme/api", branch: "a", note: "" })).not.toHaveProperty("note");
   });
 
   test("a converted branch's record is forgotten, and kept through a reload of the file", () => {
