@@ -4,6 +4,24 @@
 
 Utilities for checking open and recently merged pull requests in a GitHub repository.
 
+## Screenshots
+
+All screenshots use generated demo data (a made-up `acme/web` repo).
+
+**Pull requests**: the PR table in sections (smart groups first, then by status), with the selected PR in the detail pane.
+
+![The Pull requests view: smart groups of PRs in a table, with the selected PR in the detail pane](docs/screenshots/pull-requests.png)
+
+**Review stats**: how each reviewer reviews other people's PRs, for the chosen dates.
+
+![The Review stats view: controls, summary cards and the reviewer table](docs/screenshots/review-stats.png)
+
+**Authors**: one author at a time, or several compared side by side. Shown here in the dark theme (Settings › Appearance).
+
+![The Authors view in the dark theme](docs/screenshots/dark.png)
+
+More screenshots sit beside the features they show, further down: [the filter bar](#interactive-web-ui), [the detail pane's Conversations tab](#interactive-web-ui), [tracked branches](#interactive-web-ui), and Review stats' and Authors' tables and charts (under [Local PR state file](#local-pr-state-file)).
+
 ## Quick Start
 
 > **Windows:** this project needs a real `bash` (for `check-open-pr-updates.sh` and friends). Install [Git for Windows](https://git-scm.com/download/win) and run every command below from its **Git Bash** terminal (or WSL) - plain `cmd.exe`/PowerShell won't have `bash` on `PATH`. `npm install`/`npm run setup` will also tell you this if `bash` is missing.
@@ -489,6 +507,10 @@ Use the Tools drawer's Run & check (with its options for Run script) to run `src
 
 UI filter behavior:
 
+![The filter bar opened, showing its Rows, Labels and people, Your notes, Conversations and On this computer groups](docs/screenshots/filters.png)
+
+_The filter bar, open: each filter with a line saying what it does, and the saved views._
+
 - The filter bar above the PR table holds the filters that choose which PRs show. Its header always shows: a `Filters` button (with how many filters are applied) that opens the controls, the search box, `Showing N of M PRs`, and a chip per applied filter - its `×` clears that one - with `Clear all`. It opens as you left it (remembered per browser); closed the first time.
 - The controls are in four groups: `Rows` (`PRs`, `Repos`, `Last activity`, `Only PRs that need attention`, `Always show PRs in review`), `Labels and people` (`Labels`, `Excluded labels`, `Authors`, `Assigned to`, `Approved by`), `Your notes` (the custom metadata filters below) and `Conversations` (`Open conversations with me`, `Waiting on me`, `Resolved for you to check`), and, once a clone is saved in Settings › Local clones, `On this computer` (`Checked out locally`, `Behind locally`) - then `Manage saved views` (below).
 - Saved views: under the header, a chip per saved view applies its filters in one click - every filter in the bar, the search included, set to the view's (those it doesn't have cleared); the view whose filters are applied is pressed, and clicking it again clears them. Its filters show on hover. `Save as view` names the applied filters while no view has them (another view's name can't be reused, whatever its case). Once you change a filter after applying a view (and no other view has the filters you end up with), it shows `(modified)` with `Update "name"` to save the change into it. `Manage saved views`, at the end of the open bar, lists each view with what it filters on, and `Rename`, `Update to applied filters` and `Delete`; a deleted view can be put back where it was with `Undo`, until you delete another. Until you save one, three starter views are offered - `Needs attention`, `Waiting on me` and `Resolved for you to check` - kept, renamed or deleted like any other once you change the views. The views are saved in `user-defaults.json` (`savedFilterViews`), so every browser has them: a change applies to the views as saved at that moment, so it doesn't undo one made in another browser, and the page reads them again whenever its window regains focus. While `user-defaults.json` can't be read, no views show (one saved then would be lost). A change that can't be saved is undone on the page, which says so, so the views shown are always the ones saved.
@@ -784,6 +806,10 @@ Insights behavior notes:
 - `Open conversations with me` counts unresolved conversations where you participated (started or commented).
   - If viewer identity cannot be determined, it safely falls back to total open conversations and omits `with me` wording.
 
+![The detail pane on its Conversations tab, with one conversation waiting on you](docs/screenshots/conversations.png)
+
+_The detail pane's Conversations tab: the PR's review threads, filtered to the unresolved ones and those waiting on you._
+
 **Keyboard shortcuts.** The header's `Shortcuts`, or `?` from anywhere but a field or a modal (Tools, Settings, a dialog), lists them; opened with `?`, Esc puts the focus back where you were.
 
 - Anywhere:
@@ -844,6 +870,10 @@ Notes and caveats:
 - The returned HTML is sanitized client-side with DOMPurify (script execution/event handlers stripped, `<style>`/`<link>`/`<base>`/`<meta>`/`<form>` tags forbidden since those can affect the whole page - or, for `<form>`, be used to phish input - rather than just this section, and `target="_blank"` links get `rel="noopener noreferrer"` added automatically) and rendered inside a CSS-contained box (`contain: layout paint style`, scrollable, capped height) so a hook's own layout/positioning can't bleed into or cover the rest of the page. None of that makes the script itself sandboxed, though - it's still something you're trusting to run locally with your server's permissions, the same as any other script you'd add to this repo.
 
 In the UI table, `TITLE` text is shown without embedded `[CHK:...]` and `[MRG:...]` tags.
+
+![The Tools drawer on its Run & check section](docs/screenshots/tools.png)
+
+_The Tools drawer, on Run & check._
 
 The UI includes:
 
@@ -1015,6 +1045,10 @@ Local clones (each PR's branch on this computer):
 - Three git calls per clone read every branch and worktree, shared for 10 seconds; a count between two commits is worked out once. The page asks on load, every minute, when its window is focused again and when the data changes.
 
 Tracked branches (branches with no PR):
+
+![The Tracked Branches section beside a branch open in the detail pane](docs/screenshots/tracked-branches.png)
+
+_Tracked branches: each branch's worktree and status, with the selected branch's actions and commits in the detail pane._
 
 - The `Tracked Branches` section, first among the smart groups (hideable, reorderable and given its own icon in Settings › Appearance like them), lists branches you chose to follow that have no PR. It's there once a clone is saved, or a branch is tracked. Its `Track a branch` button - and the header's "N local branches with no PR" while it's closed, and the Add popover's `Branch with no PR` tab - lists a saved clone's local branches that no PR on the page has and that aren't tracked already (`GET /view-prs/local-repos/branches?repo=`), checked out or not: first its main branches, marked `main branch` - the repo's default branch (from the clone's `origin/HEAD`, else `main` or `master`) and open PRs' base branches - then the rest, newest commit first. The header's count leaves the main branches out. `Track` adds one (`POST /view-prs/tracked-branches` with `{ repo, branch }`); the row's `×` stops tracking it (`DELETE` with the same), leaving the branch alone, and `Undo` for a few seconds after puts it back as it was, note and all (`POST` with the entry and `restore: true`). With more than six branches to pick from, a filter box narrows them by name or newest commit's subject.
 - The list is `trackedBranches` in the sources file (`{ repo, branch, base?, note?, addedAt }`; `PATCH /view-prs/tracked-branches` with `{ repo, branch, base?, note? }` changes the base or note; the pencil by a row's name, or its note icon, writes the note), so each computer's data folder keeps its own. It changes which branches are shown, not which PRs are fetched.
@@ -1381,6 +1415,21 @@ Additional notes:
       - `Comments → author commit`: Their comments the PR's author committed within 2 days after.
       - `Resolved thread comments`: Their comments in review threads that are now resolved.
       - `PRs touched`: Others' PRs they commented on, reviewed or approved.
+
+![Response time and queue table in Review stats](docs/screenshots/review-response.png)
+
+_Response time and queue: who has reviews waiting on them now, for how long, and how fast they usually answer._
+
+
+![Who reviews whom heatmap in Review stats](docs/screenshots/review-matrix.png)
+
+_Who reviews whom: what each reviewer (row) did on each author's (column) PRs._
+
+
+![Comments and reviews over time per reviewer, as a heatmap and a running-total line chart](docs/screenshots/review-over-time.png)
+
+_Comments and reviews over time per reviewer, as a heatmap and a running total._
+
 - **One date range for Review stats and Authors**: `Last 30 days` / `Last 90 days` / `All time`, in Review stats (beside its dates) and in the Authors view, set Review stats' Start and End dates, and dates picked in Review stats apply to the Authors view too (shown there as another choice, such as `Since Sep 2, 2026`). The app starts with the last of those choices (other dates aren't kept across reloads). A person's name in Review stats opens them on Authors, and the Authors view's `Their reviewing in Review stats` shows Review stats with only them picked.
 - **Leave out trivial PRs**: `Leave out PRs under (lines)` (lines added plus deleted) and `Leave out labels` (dependency bumps, say), in Review stats' controls and above the Authors view, leave those PRs out of Review stats and the Authors view's stats and comparison, with how many that leaves out. Both views share the choice, and it's kept in this browser. A PR whose size isn't stored stays in. Beside them: `Other bots (logins)`, more logins to leave out as bots (beside the built-in list), and `Leave weekends out of waits`, which counts every wait - first response, time to merge, their response time and Review stats' time to respond and waiting times - on weekdays only (Saturdays and Sundays in your time zone). Both are shared by the two views and kept in this browser too.
 - **The Authors view's waits**: `First response` is the median time from a PR being ready for review (opened, or marked ready if it was a draft) to the first review or comment - top-level or in a review thread - by someone else (bots left out), the same rule Review stats' time to respond uses. Their open PRs with no response yet are left out of the median and counted beside it (`2 still waiting, longest 5 days`). `Time to merge` also runs from ready for review. Under `Their reviews of others`, `PRs responded to` and `Their response time` count the PRs they reviewed or commented on.
@@ -1388,6 +1437,16 @@ Additional notes:
 - The `Authors` view shows per-PR review notes grouped by author. The author filter dropdown and metadata cards use resolved real names from `actorsMap`. Each PR in the Authors view is two lines: its state (open, draft, closed or merged), number and title linking to GitHub, and when it was merged, closed or updated; then the table's signals with their tooltips (status, approvals, checks, open conversations, viewed files) and `View in table`. The comment box and a comment's edit form use the app's fields (`New comment`, `Sentiment`) and buttons.
   - `Author` is a text box that narrows its list to what's typed (a name or a login). The list puts the authors with a PR updated in the last 30 days (by anyone) first, newest first, under `Recent PRs`, then `Everyone else` by name; Up and Down move through it, Enter picks, and Escape closes it without a change. Opening the view shows the author of the most recently updated PR.
   - Under it, the chosen author's avatar, name and login, then how many of their stored PRs are open and merged and how many comments you've saved about them.
+
+![The Authors view for one author: what their open PRs wait on and how their PRs go through review](docs/screenshots/authors.png)
+
+_Authors, one author: their open PRs and what each is waiting on, then medians for the chosen dates, each against the team._
+
+
+![Compare authors: several authors side by side in one table](docs/screenshots/compare-authors.png)
+
+_Compare authors: one row per author, with which way is better under each heading and the best value marked._
+
 - The page-level and per-PR insights now show usefulness and approval-risk signals (for example, comments followed by author commits and high-risk approvals).
 
 ## Modifier options
